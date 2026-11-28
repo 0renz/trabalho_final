@@ -110,6 +110,20 @@ describe("rota de login", () => {
     expect(armazemAtual().get(NOME_COOKIE_SESSAO)).toBeUndefined();
     expect(erro).toHaveBeenCalled();
   });
+
+  it("falha fechado quando SESSION_SECRET está ausente com a senha correta", async () => {
+    vi.stubEnv("SESSION_SECRET", "");
+    const erro = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const resposta = await login(requisicaoLogin(SENHA_TESTE));
+
+    expect(resposta.status).toBe(303);
+    expect(resposta.headers.get("location")).toBe(
+      "http://localhost/login?erro=2",
+    );
+    expect(armazemAtual().get(NOME_COOKIE_SESSAO)).toBeUndefined();
+    expect(erro).toHaveBeenCalled();
+  });
 });
 
 describe("rota de logout", () => {

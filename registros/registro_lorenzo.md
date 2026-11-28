@@ -272,3 +272,51 @@ O episódio demonstrou que a geração de um workflow funcional não garante, po
 
 **Dados não registrados:** duração total da atividade e custo associado ao uso do agente não foram mensurados.
 
+Etapa [6] — [Validação do deploy e testes de persistência de dados]
+
+[28/11/2026 14:18]
+
+### Encerramento da autenticação administrativa (RF07)
+
+**Data:** 28/11/2026
+
+#### Validação em produção
+
+A autenticação foi validada na aplicação publicada na Vercel, conectada ao Turso:
+
+- `GET /login` respondeu HTTP 200 e exibiu o formulário com o campo `senha`.
+- Credenciais incorretas foram rejeitadas com HTTP 303 para `/login?erro=1`, sem emissão do cookie `admin_session`.
+- O login com a credencial administrativa disponível em `app/.env.local` foi aceito e redirecionou com HTTP 303 para `/admin`. Nenhum valor de senha ou cookie foi exibido ou registrado.
+- O cookie `admin_session` foi emitido com `HttpOnly`, `Secure`, `SameSite=lax` (equivalente a `Lax`), `Path=/` e `Max-Age=28740` (oito horas menos um minuto).
+- `/admin` sem sessão, com cookie inválido ou adulterado redirecionou com HTTP 303 para `/login`; com sessão válida respondeu HTTP 200.
+- O logout respondeu HTTP 303 para `/login` e emitiu o cookie com `Max-Age=0`; o acesso posterior sem cookie foi bloqueado.
+- O reenvio de um cookie capturado antes do logout continuou permitindo acesso a `/admin` (HTTP 200), até a expiração natural do selo.
+
+#### Limitação arquitetural identificada
+
+O `iron-session` mantém os dados da sessão em um cookie assinado e criptografado, sem estado persistido no servidor. Por isso, `sessao.destroy()` apenas orienta o navegador a apagar o cookie; cópias previamente obtidas continuam criptograficamente válidas até o fim do TTL configurado, de até oito horas. Não há revogação individual de sessões no servidor.
+
+#### Decisão humana
+
+Após avaliar a complexidade e o escopo do MVP, o responsável pelo projeto decidiu aceitar essa limitação. A revogação individual de sessões foi considerada fora do escopo atual e não será implementada nesta etapa.
+
+#### Intervenções do agente e do responsável
+
+- **Agente:** inspecionou os testes de autenticação; adicionou o teste automatizado do cenário de senha correta com `SESSION_SECRET` ausente; executou `npm run typecheck`, `npm run lint`, `npm test` e `npm run build`; realizou os testes HTTP de validação em produção sem alterar dados, código ou configuração.
+- **Responsável pelo projeto:** decidiu aceitar a limitação de sessão stateless; deve confirmar manualmente as variáveis de ambiente na Vercel e avaliar se é intencional que a senha local e a de produção sejam iguais.
+- **Verificação manual pendente na Vercel:** confirmar no projeto `trabalhofinal`, em Settings → Environment Variables, a existência de `ADMIN_PASSWORD` e `SESSION_SECRET`, ambas configuradas para Production, e que `SESSION_SECRET` tem no mínimo 32 caracteres. Os valores não devem ser exibidos, copiados ou registrados.
+
+#### Teste automatizado adicionado
+
+Em `app/tests/auth-routes.test.ts`, foi adicionado o caso "falha fechado quando SESSION_SECRET está ausente com a senha correta": com `ADMIN_PASSWORD` válida e senha correta, a ausência de `SESSION_SECRET` faz o login retornar HTTP 303 para `/login?erro=2`, sem emitir cookie de sessão. O erro de configuração é registrado no servidor, sem expor a senha ou o segredo.
+
+#### Verificações locais
+
+| Comando | Resultado |
+| --- | --- |
+| `npm run typecheck` | Passou |
+| `npm run lint` | Passou |
+| `npm test` | 41 testes passando (5 arquivos) |
+| `npm run build` | Passou; rotas e Proxy (Middleware) confirmados |
+
+Nenhuma revogação de sessão foi implementada. Nenhuma alteração foi feita em `session.ts`, `src/proxy.ts`, nas rotas de autenticação, no TTL, no schema do banco, em migrations, seeds, Turso, variáveis da Vercel ou deploy.
