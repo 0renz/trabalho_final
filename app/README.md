@@ -2,9 +2,9 @@
 
 MVP para centralizar inscrição, presença e certificados de eventos acadêmicos.
 
-**Status atual:** autenticação administrativa implementada (login, logout, sessão
-e proteção de `/admin`). CRUD de eventos, inscrição pública, presença e
-certificados ainda serão implementados nas próximas etapas.
+**Status atual:** autenticação administrativa e criação/edição de eventos
+implementadas. Inscrição pública, presença e certificados ainda serão
+implementados nas próximas etapas.
 
 ## Stack
 
@@ -103,7 +103,8 @@ perfis individuais no MVP.
    `admin_session`; a resposta redireciona para `/admin`.
 4. O proxy valida a sessão antes de permitir o acesso a `/admin` e a suas
    subrotas.
-5. A própria página `/admin` valida a sessão novamente no servidor.
+5. O layout e as páginas de `/admin` validam a sessão novamente no servidor; as
+   Server Actions de eventos também validam antes de gravar.
 6. O logout envia `POST /api/auth/logout`, encerra a sessão e redireciona para
    `/login`.
 
@@ -114,7 +115,9 @@ perfis individuais no MVP.
 | `/login` | GET | Página de login. Se a sessão já for válida, redireciona para `/admin`. |
 | `/api/auth/login` | POST | Autentica com o campo de formulário `senha`. Sucesso: `303` para `/admin`. Senha inválida ou corpo inválido: `303` para `/login?erro=1`. Falha de configuração: `303` para `/login?erro=2`. |
 | `/api/auth/logout` | POST | Encerra a sessão e responde com `303` para `/login`. Também remove o cookie quando a configuração de sessão está indisponível. |
-| `/admin` | GET | Área protegida. Sem sessão válida, redireciona para `/login`. |
+| `/admin` | GET | Área protegida com a lista de eventos. Sem sessão válida, redireciona para `/login`. |
+| `/admin/eventos/novo` | GET | Formulário protegido de criação de evento. |
+| `/admin/eventos/[id]/editar` | GET | Formulário protegido de edição. ID inválido ou inexistente responde com `404`. |
 
 As respostas de erro do login são genéricas para não revelar se o problema foi
 a senha ou a configuração interna.
@@ -179,6 +182,24 @@ caracteres geram `ConfiguracaoAutenticacaoError`. Nesses casos:
   futuras que executem ações administrativas devem validar a sessão no próprio
   servidor, como `/admin` já faz.
 
+## Eventos (RF01)
+
+A coordenação pode listar, criar e editar eventos pela área administrativa.
+
+- `/admin` lista os eventos em ordem de data de início e exibe o link de edição.
+- `/admin/eventos/novo` cria um evento; `/admin/eventos/[id]/editar` carrega os
+  dados atuais para edição.
+- A validação fica em `src/lib/eventos.ts` e é repetida no servidor pelas Server
+  Actions. Nome, datas, carga horária, local, responsável e descrição são
+  obrigatórios; a data final não pode ser anterior à inicial; a carga horária
+  deve ser inteira, entre 1 e 200.
+- Após criar ou editar, a listagem é revalidada e o usuário volta para `/admin`
+  com uma mensagem de sucesso.
+- A edição atualiza apenas os campos do evento, preservando `id`, `criadoEm`,
+  `publicado` e as inscrições relacionadas.
+- Eventos criados ficam com `publicado = false`; a publicação será tratada no
+  RF02.
+
 ## Scripts
 
 | Comando | Função |
@@ -237,6 +258,10 @@ A suíte cobre:
   expirada ou sem configuração;
 - redirecionamento sem preservar parâmetros de URL;
 - proteção dupla da página `/admin`;
+- validação de eventos obrigatórios, datas, carga horária e normalização;
+- criação, listagem, leitura e edição de eventos em SQLite temporário;
+- preservação de `id`, criação, publicação e inscrições ao editar;
+- ações de eventos exigindo sessão e tratamento de evento inexistente;
 - leitura de eventos e inscrições;
 - unicidade de e-mail por evento sem diferenciar maiúsculas/minúsculas;
 - permissão do mesmo e-mail em eventos diferentes;
@@ -263,8 +288,12 @@ decisão de escopo do MVP.
   elegibilidade será verificada no servidor em cada download.
 - **Autenticação única da coordenação:** senha em variável de ambiente e
   cookie de sessão. Não haverá cadastro de usuários no MVP.
-- **Proxy + validação na página:** o proxy protege `/admin` antes da renderização
-  e a página repete a checagem no servidor.
+- **Proxy + validação na página e nas ações:** o proxy protege `/admin` antes da
+  renderização; layout, páginas e Server Actions repetem a checagem no servidor.
+- **Escrita de eventos com Server Actions:** validação Zod no servidor,
+  persistência via Drizzle em `src/lib/eventos.ts` e revalidação de `/admin`.
+- **Edição sem efeitos colaterais:** a atualização não altera `id`, `criadoEm`,
+  `publicado` nem as inscrições do evento.
 
 ## Configuração de produção (Vercel + Turso)
 
@@ -294,7 +323,8 @@ qualquer arquivo versionado. Use `.env.local` (ignorado) ou o painel da Vercel.
   runtime e não foram corrigidas com `--force` para evitar quebra/downgrade.
 - O deploy deve ser validado manualmente nos provedores; o repositório não
   contém credenciais nem automação de publicação.
-- Pendentes de implementação: CRUD de eventos, inscrição pública, listagem de
-  inscritos, presença, certificados PDF e consulta pública por código.
+- Pendentes de implementação: RF02 (publicação de eventos), exclusão de
+  eventos, inscrição pública, listagem de inscritos, presença, certificados PDF
+  e consulta pública por código.
 - A autenticação ainda não possui rate limiting, contas individuais, auditoria
   ou proteção CSRF explícita.

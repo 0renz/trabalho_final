@@ -10,6 +10,7 @@ import { ArmazemCookiesFake } from "./helpers/cookie-store";
 
 const estado = vi.hoisted(() => ({
   armazem: undefined as unknown,
+  eventos: [] as unknown[],
   redirecionar: vi.fn((destino: string): never => {
     throw new Error(`redirecionado:${destino}`);
   }),
@@ -23,6 +24,18 @@ vi.mock("next/navigation", () => ({
   redirect: estado.redirecionar,
 }));
 
+vi.mock("../src/db/client", () => ({
+  db: {},
+}));
+
+vi.mock("../src/lib/eventos", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/eventos")>();
+  return {
+    ...actual,
+    listarEventos: vi.fn(async () => estado.eventos),
+  };
+});
+
 const SEGREDO_TESTE = "segredo-de-teste-com-mais-de-32-caracteres";
 const SENHA_TESTE = "senha-de-teste";
 
@@ -30,9 +43,16 @@ function usarArmazem(armazem: ArmazemCookiesFake) {
   estado.armazem = armazem;
 }
 
+function renderizarAdminPage(
+  parametros: Record<string, string | string[] | undefined> = {},
+) {
+  return AdminPage({ searchParams: Promise.resolve(parametros) });
+}
+
 beforeEach(() => {
   vi.stubEnv("SESSION_SECRET", SEGREDO_TESTE);
   vi.stubEnv("ADMIN_PASSWORD", SENHA_TESTE);
+  estado.eventos = [];
   estado.redirecionar.mockClear();
   usarArmazem(new ArmazemCookiesFake());
 });
@@ -49,12 +69,12 @@ describe("página da área administrativa", () => {
     usarArmazem(armazem);
     await iniciarSessaoAdmin(armazem);
 
-    await expect(AdminPage()).resolves.toBeTruthy();
+    await expect(renderizarAdminPage()).resolves.toBeTruthy();
     expect(estado.redirecionar).not.toHaveBeenCalled();
   });
 
   it("redireciona para o login sem sessão", async () => {
-    await expect(AdminPage()).rejects.toThrow("redirecionado:/login");
+    await expect(renderizarAdminPage()).rejects.toThrow("redirecionado:/login");
     expect(estado.redirecionar).toHaveBeenCalledWith("/login");
   });
 
@@ -73,7 +93,7 @@ describe("página da área administrativa", () => {
     );
     vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    await expect(AdminPage()).rejects.toThrow("redirecionado:/login");
+    await expect(renderizarAdminPage()).rejects.toThrow("redirecionado:/login");
     expect(estado.redirecionar).toHaveBeenCalledWith("/login");
   });
 
@@ -92,7 +112,7 @@ describe("página da área administrativa", () => {
       ),
     );
 
-    await expect(AdminPage()).rejects.toThrow("redirecionado:/login");
+    await expect(renderizarAdminPage()).rejects.toThrow("redirecionado:/login");
     expect(estado.redirecionar).toHaveBeenCalledWith("/login");
   });
 
@@ -105,14 +125,14 @@ describe("página da área administrativa", () => {
     sessao.autenticado = false;
     await sessao.save();
 
-    await expect(AdminPage()).rejects.toThrow("redirecionado:/login");
+    await expect(renderizarAdminPage()).rejects.toThrow("redirecionado:/login");
     expect(estado.redirecionar).toHaveBeenCalledWith("/login");
   });
 
   it("falha fechado quando SESSION_SECRET está ausente", async () => {
     vi.stubEnv("SESSION_SECRET", "");
 
-    await expect(AdminPage()).rejects.toThrow("redirecionado:/login");
+    await expect(renderizarAdminPage()).rejects.toThrow("redirecionado:/login");
     expect(estado.redirecionar).toHaveBeenCalledWith("/login");
   });
 });
