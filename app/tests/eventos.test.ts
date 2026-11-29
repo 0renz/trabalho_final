@@ -12,6 +12,7 @@ import {
   atualizarEvento,
   buscarEvento,
   criarEvento,
+  definirPublicacaoEvento,
   eventoSchema,
   listarEventos,
 } from "../src/lib/eventos";
@@ -238,5 +239,121 @@ describe("persistência de eventos", () => {
 
     expect(atualizado).toBeUndefined();
     expect(await listarEventos(banco.db)).toHaveLength(0);
+  });
+});
+
+describe("publicação de eventos", () => {
+  it("publica evento preservando os demais dados e inscrições", async () => {
+    const evento = await criarEvento(banco.db, DADOS_VALIDOS);
+    const [inscricao] = await banco.db
+      .insert(schema.inscricoes)
+      .values({
+        eventoId: evento.id,
+        nome: "Ana Souza",
+        email: "ana@example.com",
+        codigoCertificado: "certificado-publicacao",
+      })
+      .returning();
+
+    const publicado = await definirPublicacaoEvento(banco.db, evento.id, true);
+
+    expect(publicado).toEqual({ ...evento, publicado: true });
+
+    const relido = await buscarEvento(banco.db, evento.id);
+    expect(relido).toEqual(publicado);
+
+    const [eventoNaListagem] = await listarEventos(banco.db);
+    expect(eventoNaListagem?.publicado).toBe(true);
+
+    const [inscricaoRelida] = await banco.db
+      .select()
+      .from(schema.inscricoes)
+      .where(eq(schema.inscricoes.id, inscricao.id));
+
+    expect(inscricaoRelida).toMatchObject({
+      id: inscricao.id,
+      eventoId: evento.id,
+      nome: "Ana Souza",
+      codigoCertificado: "certificado-publicacao",
+    });
+  });
+
+  it("despublica evento preservando os demais dados e inscrições", async () => {
+    const evento = await criarEvento(banco.db, DADOS_VALIDOS);
+    await definirPublicacaoEvento(banco.db, evento.id, true);
+
+    const [inscricao] = await banco.db
+      .insert(schema.inscricoes)
+      .values({
+        eventoId: evento.id,
+        nome: "Bruno Lima",
+        email: "bruno@example.com",
+        codigoCertificado: "certificado-despublicacao",
+      })
+      .returning();
+
+    const despublicado = await definirPublicacaoEvento(
+      banco.db,
+      evento.id,
+      false,
+    );
+
+    expect(despublicado).toEqual({ ...evento, publicado: false });
+
+    const relido = await buscarEvento(banco.db, evento.id);
+    expect(relido).toEqual(despublicado);
+
+    const [inscricaoRelida] = await banco.db
+      .select()
+      .from(schema.inscricoes)
+      .where(eq(schema.inscricoes.id, inscricao.id));
+
+    expect(inscricaoRelida).toMatchObject({
+      id: inscricao.id,
+      eventoId: evento.id,
+      nome: "Bruno Lima",
+      codigoCertificado: "certificado-despublicacao",
+    });
+  });
+
+  it("é idempotente em publicações e despublicações repetidas", async () => {
+    const evento = await criarEvento(banco.db, DADOS_VALIDOS);
+
+    const primeiraPublicacao = await definirPublicacaoEvento(
+      banco.db,
+      evento.id,
+      true,
+    );
+    const segundaPublicacao = await definirPublicacaoEvento(
+      banco.db,
+      evento.id,
+      true,
+    );
+
+    expect(segundaPublicacao).toEqual(primeiraPublicacao);
+    expect(segundaPublicacao).toEqual({ ...evento, publicado: true });
+
+    const primeiraDespublicacao = await definirPublicacaoEvento(
+      banco.db,
+      evento.id,
+      false,
+    );
+    const segundaDespublicacao = await definirPublicacaoEvento(
+      banco.db,
+      evento.id,
+      false,
+    );
+
+    expect(segundaDespublicacao).toEqual(primeiraDespublicacao);
+    expect(segundaDespublicacao).toEqual({ ...evento, publicado: false });
+  });
+
+  it("retorna undefined ao publicar ou despublicar evento inexistente", async () => {
+    await expect(
+      definirPublicacaoEvento(banco.db, 999999, true),
+    ).resolves.toBeUndefined();
+    await expect(
+      definirPublicacaoEvento(banco.db, 999999, false),
+    ).resolves.toBeUndefined();
   });
 });

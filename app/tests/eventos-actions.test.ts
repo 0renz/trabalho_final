@@ -3,10 +3,13 @@ import { revalidatePath } from "next/cache";
 import {
   atualizarEvento,
   criarEvento,
+  despublicarEvento,
+  publicarEvento,
 } from "../src/app/admin/eventos/actions";
 import {
   atualizarEvento as atualizarEventoNoBanco,
   criarEvento as criarEventoNoBanco,
+  definirPublicacaoEvento as definirPublicacaoEventoNoBanco,
   type Evento,
 } from "../src/lib/eventos";
 import { iniciarSessaoAdmin } from "../src/lib/session";
@@ -41,6 +44,7 @@ vi.mock("../src/lib/eventos", async (importOriginal) => {
     ...actual,
     criarEvento: vi.fn(),
     atualizarEvento: vi.fn(),
+    definirPublicacaoEvento: vi.fn(),
   };
 });
 
@@ -98,6 +102,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(criarEventoNoBanco).mockReset();
   vi.mocked(atualizarEventoNoBanco).mockReset();
+  vi.mocked(definirPublicacaoEventoNoBanco).mockReset();
   estado.armazem = new ArmazemCookiesFake();
 });
 
@@ -215,5 +220,95 @@ describe("ações de eventos", () => {
     });
     expect(revalidatePath).not.toHaveBeenCalled();
     expect(estado.redirecionar).not.toHaveBeenCalled();
+  });
+
+  it("exige sessão para publicar evento", async () => {
+    await expect(publicarEvento(1)).rejects.toThrow("redirecionado:/login");
+
+    expect(estado.redirecionar).toHaveBeenCalledWith("/login");
+    expect(definirPublicacaoEventoNoBanco).not.toHaveBeenCalled();
+  });
+
+  it("exige sessão para despublicar evento", async () => {
+    await expect(despublicarEvento(1)).rejects.toThrow("redirecionado:/login");
+
+    expect(estado.redirecionar).toHaveBeenCalledWith("/login");
+    expect(definirPublicacaoEventoNoBanco).not.toHaveBeenCalled();
+  });
+
+  it("publica evento e redireciona com mensagem de sucesso", async () => {
+    await autenticar();
+    vi.mocked(definirPublicacaoEventoNoBanco).mockResolvedValue({
+      ...EVENTO,
+      publicado: true,
+    });
+
+    await expect(publicarEvento(1)).rejects.toThrow(
+      "redirecionado:/admin?sucesso=publicado",
+    );
+
+    expect(definirPublicacaoEventoNoBanco).toHaveBeenCalledWith(
+      expect.anything(),
+      1,
+      true,
+    );
+    expect(revalidatePath).toHaveBeenCalledWith("/admin");
+  });
+
+  it("despublica evento e redireciona com mensagem de sucesso", async () => {
+    await autenticar();
+    vi.mocked(definirPublicacaoEventoNoBanco).mockResolvedValue({
+      ...EVENTO,
+      publicado: false,
+    });
+
+    await expect(despublicarEvento(1)).rejects.toThrow(
+      "redirecionado:/admin?sucesso=despublicado",
+    );
+
+    expect(definirPublicacaoEventoNoBanco).toHaveBeenCalledWith(
+      expect.anything(),
+      1,
+      false,
+    );
+    expect(revalidatePath).toHaveBeenCalledWith("/admin");
+  });
+
+  it("trata evento inexistente ao alterar publicação", async () => {
+    await autenticar();
+    vi.mocked(definirPublicacaoEventoNoBanco).mockResolvedValue(undefined);
+
+    for (const acao of [publicarEvento, despublicarEvento]) {
+      await expect(acao(999)).rejects.toThrow(
+        "redirecionado:/admin?erro=evento-nao-encontrado",
+      );
+    }
+
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("rejeita identificador inválido ao alterar publicação", async () => {
+    await autenticar();
+
+    for (const id of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+      await expect(publicarEvento(id)).rejects.toThrow(
+        "redirecionado:/admin?erro=evento-invalido",
+      );
+    }
+
+    expect(definirPublicacaoEventoNoBanco).not.toHaveBeenCalled();
+  });
+
+  it("redireciona com erro quando a alteração de publicação falha", async () => {
+    await autenticar();
+    vi.mocked(definirPublicacaoEventoNoBanco).mockRejectedValue(
+      new Error("falha"),
+    );
+
+    await expect(publicarEvento(1)).rejects.toThrow(
+      "redirecionado:/admin?erro=publicacao",
+    );
+
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 });

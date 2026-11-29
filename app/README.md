@@ -2,9 +2,9 @@
 
 MVP para centralizar inscrição, presença e certificados de eventos acadêmicos.
 
-**Status atual:** autenticação administrativa e criação/edição de eventos
-implementadas. Inscrição pública, presença e certificados ainda serão
-implementados nas próximas etapas.
+**Status atual:** autenticação administrativa, criação/edição e
+publicação/despublicação de eventos implementadas. Inscrição pública, presença
+e certificados ainda serão implementados nas próximas etapas.
 
 ## Stack
 
@@ -182,23 +182,29 @@ caracteres geram `ConfiguracaoAutenticacaoError`. Nesses casos:
   futuras que executem ações administrativas devem validar a sessão no próprio
   servidor, como `/admin` já faz.
 
-## Eventos (RF01)
+## Eventos (RF01 e RF02)
 
-A coordenação pode listar, criar e editar eventos pela área administrativa.
+A coordenação pode listar, criar, editar, publicar e despublicar eventos pela
+área administrativa.
 
-- `/admin` lista os eventos em ordem de data de início e exibe o link de edição.
+- `/admin` lista os eventos em ordem de data de início, exibe o status de
+  publicação e os links de edição.
 - `/admin/eventos/novo` cria um evento; `/admin/eventos/[id]/editar` carrega os
   dados atuais para edição.
 - A validação fica em `src/lib/eventos.ts` e é repetida no servidor pelas Server
   Actions. Nome, datas, carga horária, local, responsável e descrição são
   obrigatórios; a data final não pode ser anterior à inicial; a carga horária
   deve ser inteira, entre 1 e 200.
-- Após criar ou editar, a listagem é revalidada e o usuário volta para `/admin`
-  com uma mensagem de sucesso.
+- Após criar, editar, publicar ou despublicar, a listagem é revalidada e o
+  usuário volta para `/admin` com uma mensagem de sucesso.
 - A edição atualiza apenas os campos do evento, preservando `id`, `criadoEm`,
   `publicado` e as inscrições relacionadas.
-- Eventos criados ficam com `publicado = false`; a publicação será tratada no
-  RF02.
+- A publicação é alterada por Server Actions na listagem: eventos publicados
+  exibem "Despublicar" e os não publicados exibem "Publicar"; o botão fica
+  desabilitado durante o envio.
+- Publicar/despublicar altera apenas `publicado`, preservando os demais campos
+  e as inscrições. A operação é idempotente.
+- Eventos criados ficam com `publicado = false` até a coordenação publicá-los.
 
 ## Scripts
 
@@ -261,7 +267,10 @@ A suíte cobre:
 - validação de eventos obrigatórios, datas, carga horária e normalização;
 - criação, listagem, leitura e edição de eventos em SQLite temporário;
 - preservação de `id`, criação, publicação e inscrições ao editar;
-- ações de eventos exigindo sessão e tratamento de evento inexistente;
+- publicação e despublicação preservando os demais dados e inscrições;
+- idempotência de publicações e despublicações repetidas;
+- ações de criação, edição e publicação exigindo sessão, tratamento de evento
+  inexistente e falhas de persistência;
 - leitura de eventos e inscrições;
 - unicidade de e-mail por evento sem diferenciar maiúsculas/minúsculas;
 - permissão do mesmo e-mail em eventos diferentes;
@@ -294,6 +303,9 @@ decisão de escopo do MVP.
   persistência via Drizzle em `src/lib/eventos.ts` e revalidação de `/admin`.
 - **Edição sem efeitos colaterais:** a atualização não altera `id`, `criadoEm`,
   `publicado` nem as inscrições do evento.
+- **Publicação como atualização pontual:** `definirPublicacaoEvento` altera
+  apenas `publicado`; publicar e despublicar são idempotentes e revalidam
+  `/admin`.
 
 ## Configuração de produção (Vercel + Turso)
 
@@ -323,7 +335,7 @@ qualquer arquivo versionado. Use `.env.local` (ignorado) ou o painel da Vercel.
   runtime e não foram corrigidas com `--force` para evitar quebra/downgrade.
 - O deploy deve ser validado manualmente nos provedores; o repositório não
   contém credenciais nem automação de publicação.
-- Pendentes de implementação: RF02 (publicação de eventos), exclusão de
+- Pendentes de implementação: listagem e página pública de eventos, exclusão de
   eventos, inscrição pública, listagem de inscritos, presença, certificados PDF
   e consulta pública por código.
 - A autenticação ainda não possui rate limiting, contas individuais, auditoria

@@ -142,3 +142,17 @@ export async function atualizarEvento(
 
   return evento;
 }
+
+export async function definirPublicacaoEvento(
+  banco: Banco,
+  id: number,
+  publicado: boolean,
+): Promise<Evento | undefined> {
+  const [evento] = await banco
+    .update(eventos)
+    .set({ publicado })
+    .where(eq(eventos.id, id))
+    .returning();
+
+  return evento;
+}

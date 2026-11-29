@@ -3,6 +3,8 @@ import Link from "next/link";
 import { db } from "@/db/client";
 import { exigirSessaoAdminOuRedirecionar } from "@/lib/admin";
 import { listarEventos } from "@/lib/eventos";
+import { despublicarEvento, publicarEvento } from "./eventos/actions";
+import { BotaoAcaoEvento } from "./eventos/botao-acao-evento";
 
 export const metadata: Metadata = {
   title: "Eventos — Semana Acadêmica",
@@ -39,6 +41,44 @@ function formatarPeriodo(dataInicio: string, dataFim: string | null): string {
   return `${formatarData(dataInicio)} a ${formatarData(dataFim)}`;
 }
 
+function obterMensagemSucesso(
+  sucesso: string | string[] | undefined,
+): string | null {
+  if (typeof sucesso !== "string") {
+    return null;
+  }
+
+  switch (sucesso) {
+    case "criado":
+      return "Evento criado com sucesso.";
+    case "editado":
+      return "Evento atualizado com sucesso.";
+    case "publicado":
+      return "Evento publicado com sucesso.";
+    case "despublicado":
+      return "Evento despublicado com sucesso.";
+    default:
+      return null;
+  }
+}
+
+function obterMensagemErro(erro: string | string[] | undefined): string | null {
+  if (typeof erro !== "string") {
+    return null;
+  }
+
+  switch (erro) {
+    case "evento-invalido":
+      return "Evento inválido.";
+    case "evento-nao-encontrado":
+      return "Evento não encontrado. Ele pode ter sido removido.";
+    case "publicacao":
+      return "Não foi possível alterar a publicação do evento. Tente novamente.";
+    default:
+      return null;
+  }
+}
+
 export default async function AdminPage({ searchParams }: Props) {
   await exigirSessaoAdminOuRedirecionar();
 
@@ -47,13 +87,8 @@ export default async function AdminPage({ searchParams }: Props) {
     listarEventos(db),
   ]);
 
-  const sucesso = parametros.sucesso;
-  const mensagemSucesso =
-    sucesso === "criado"
-      ? "Evento criado com sucesso."
-      : sucesso === "editado"
-        ? "Evento atualizado com sucesso."
-        : null;
+  const mensagemSucesso = obterMensagemSucesso(parametros.sucesso);
+  const mensagemErro = obterMensagemErro(parametros.erro);
 
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-6 px-6 py-10">
@@ -75,6 +110,15 @@ export default async function AdminPage({ searchParams }: Props) {
           Novo evento
         </Link>
       </div>
+
+      {mensagemErro ? (
+        <p
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+        >
+          {mensagemErro}
+        </p>
+      ) : null}
 
       {mensagemSucesso ? (
         <p
@@ -125,12 +169,39 @@ export default async function AdminPage({ searchParams }: Props) {
                   </p>
                 </div>
 
-                <Link
-                  href={`/admin/eventos/${evento.id}/editar`}
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200"
-                >
-                  Editar
-                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/admin/eventos/${evento.id}/editar`}
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200"
+                  >
+                    Editar
+                  </Link>
+
+                  <form
+                    action={
+                      evento.publicado
+                        ? despublicarEvento.bind(null, evento.id)
+                        : publicarEvento.bind(null, evento.id)
+                    }
+                    className="inline-flex"
+                  >
+                    <BotaoAcaoEvento
+                      pendente={
+                        evento.publicado
+                          ? "Despublicando..."
+                          : "Publicando..."
+                      }
+                      ariaLabel={`${evento.publicado ? "Despublicar" : "Publicar"} ${evento.nome}`}
+                      className={
+                        evento.publicado
+                          ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 focus:ring-amber-200"
+                          : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 focus:ring-emerald-200"
+                      }
+                    >
+                      {evento.publicado ? "Despublicar" : "Publicar"}
+                    </BotaoAcaoEvento>
+                  </form>
+                </div>
               </li>
             ))}
           </ul>

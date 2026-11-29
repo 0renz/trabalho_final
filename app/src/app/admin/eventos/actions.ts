@@ -7,7 +7,9 @@ import { exigirSessaoAdminOuRedirecionar } from "@/lib/admin";
 import {
   atualizarEvento as atualizarEventoNoBanco,
   criarEvento as criarEventoNoBanco,
+  definirPublicacaoEvento as definirPublicacaoEventoNoBanco,
   eventoSchema,
+  type Evento,
 } from "@/lib/eventos";
 import type { EstadoFormularioEvento } from "./tipos";
 
@@ -89,4 +91,40 @@ export async function atualizarEvento(
 
   revalidatePath("/admin");
   redirect("/admin?sucesso=editado");
+}
+
+async function alterarPublicacaoEvento(
+  eventoId: number,
+  publicado: boolean,
+): Promise<void> {
+  await exigirSessaoAdminOuRedirecionar();
+
+  if (!Number.isSafeInteger(eventoId) || eventoId <= 0) {
+    redirect("/admin?erro=evento-invalido");
+  }
+
+  let evento: Evento | undefined;
+
+  try {
+    evento = await definirPublicacaoEventoNoBanco(db, eventoId, publicado);
+  } catch {
+    redirect("/admin?erro=publicacao");
+  }
+
+  if (!evento) {
+    redirect("/admin?erro=evento-nao-encontrado");
+  }
+
+  revalidatePath("/admin");
+  redirect(
+    publicado ? "/admin?sucesso=publicado" : "/admin?sucesso=despublicado",
+  );
+}
+
+export async function publicarEvento(eventoId: number): Promise<void> {
+  await alterarPublicacaoEvento(eventoId, true);
+}
+
+export async function despublicarEvento(eventoId: number): Promise<void> {
+  await alterarPublicacaoEvento(eventoId, false);
 }
