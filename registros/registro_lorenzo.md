@@ -320,3 +320,64 @@ Em `app/tests/auth-routes.test.ts`, foi adicionado o caso "falha fechado quando 
 | `npm run build` | Passou; rotas e Proxy (Middleware) confirmados |
 
 Nenhuma revogação de sessão foi implementada. Nenhuma alteração foi feita em `session.ts`, `src/proxy.ts`, nas rotas de autenticação, no TTL, no schema do banco, em migrations, seeds, Turso, variáveis da Vercel ou deploy.
+
+## Etapa 6 — Implementação do RF01: criação e edição de eventos
+
+### Objetivo
+
+Implementar o requisito funcional RF01, permitindo que o administrador cadastre, visualize e edite eventos acadêmicos por meio da área administrativa da aplicação.
+
+### Implementação realizada
+
+O agente implementou as seguintes funcionalidades:
+
+- Listagem administrativa de eventos em `/admin`, apresentando nome, período, carga horária, local, responsável e status de publicação.
+- Formulário de criação de eventos em `/admin/eventos/novo`.
+- Formulário de edição em `/admin/eventos/[id]/editar`.
+- Reutilização do mesmo componente de formulário para criação e edição.
+- Validação dos dados no navegador e validação adicional no servidor utilizando Zod.
+- Persistência das operações por meio de Server Actions e Drizzle ORM.
+- Revalidação dos caminhos após as operações e apresentação de mensagens de sucesso ou erro.
+- Verificação da sessão administrativa nas operações de escrita.
+
+### Decisões e aspectos técnicos
+
+A implementação respeitou a arquitetura existente, utilizando Server Components para consultas e Server Actions para operações de escrita.
+
+A lógica relacionada aos eventos foi organizada principalmente em `src/lib/eventos.ts`, enquanto a proteção compartilhada das páginas administrativas foi organizada em `src/lib/admin.ts`.
+
+A edição preserva o identificador do evento, sua data de criação, o status de publicação e as inscrições relacionadas. Identificadores inválidos ou inexistentes recebem tratamento adequado, com resposta 404 na página de edição e mensagem de erro na ação correspondente.
+
+Não foi necessário modificar o schema do banco de dados, criar migrations, executar seeds ou instalar novas dependências.
+
+Embora a listagem administrativa apresente o status de publicação, as operações de publicar e despublicar não foram implementadas nesta etapa, permanecendo no escopo do RF02.
+
+### Testes e validação
+
+Foram executadas as seguintes verificações:
+
+| Verificação | Resultado |
+|---|---|
+| `npm run typecheck` | Aprovado |
+| `npm run lint` | Aprovado |
+| `npm test` | 59 testes aprovados em 7 arquivos |
+| `npm run build` | Aprovado |
+| Smoke E2E com SQLite temporário | Aprovado |
+
+O teste de ponta a ponta verificou o fluxo de autenticação, listagem, criação, edição, persistência dos dados e tratamento de eventos inexistentes.
+
+A quantidade total de testes passou de 41, ao final do RF07, para 59 após a implementação do RF01.
+
+### Intervenção do agente e supervisão humana
+
+O agente realizou a inspeção da estrutura existente, implementou as funcionalidades, adicionou os testes e atualizou a documentação do projeto.
+
+A implementação foi delimitada ao RF01, sem avançar para publicação de eventos, inscrições, controle de presença ou emissão de certificados.
+
+A validação foi realizada utilizando SQLite temporário, sem necessidade de utilizar o banco de produção.
+
+### Resultado
+
+O RF01 foi considerado concluído. O administrador agora consegue cadastrar, visualizar e editar eventos pela área administrativa.
+
+Não foram realizados commits, pushes ou deploys. Também não houve escritas no Turso, alterações nas variáveis de ambiente
