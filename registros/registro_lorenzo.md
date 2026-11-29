@@ -381,3 +381,68 @@ A validação foi realizada utilizando SQLite temporário, sem necessidade de ut
 O RF01 foi considerado concluído. O administrador agora consegue cadastrar, visualizar e editar eventos pela área administrativa.
 
 Não foram realizados commits, pushes ou deploys. Também não houve escritas no Turso, alterações nas variáveis de ambiente
+
+## Etapa 7 — Implementação do RF02: publicação e despublicação de eventos
+
+### Objetivo
+
+Implementar o requisito funcional RF02, permitindo que o administrador controle a publicação e a despublicação dos eventos cadastrados.
+
+### Implementação realizada
+
+O agente implementou as operações de publicação e despublicação na área administrativa.
+
+A função `definirPublicacaoEvento` foi responsável por alterar exclusivamente o campo `publicado` no banco de dados.
+
+Foram implementadas as operações `publicarEvento` e `despublicarEvento`, utilizando Server Actions, com:
+
+- Verificação da sessão administrativa;
+- Validação do identificador do evento;
+- Tratamento de erros;
+- Persistência por meio do Drizzle ORM;
+- Revalidação do caminho `/admin`;
+- Comportamento idempotente.
+
+Na interface administrativa, foram adicionados botões de publicação e despublicação, com indicação do estado de envio e mensagens de sucesso ou erro.
+
+A listagem continua apresentando o status de cada evento, permitindo identificar quais estão publicados e quais permanecem não publicados.
+
+### Decisões técnicas
+
+A implementação preservou a separação entre os requisitos RF01 e RF02.
+
+As operações de publicação e despublicação alteram somente o campo `publicado`, preservando os demais dados cadastrais e as inscrições relacionadas ao evento.
+
+Não foram necessárias alterações no schema do banco, migrations ou instalação de novas dependências.
+
+### Testes e validação
+
+Foram adicionados 11 novos testes, elevando a suíte de testes de 59 para 70 testes, distribuídos em 7 arquivos.
+
+As verificações executadas foram:
+
+| Verificação | Resultado |
+|---|---|
+| Typecheck | Aprovado |
+| Lint | Aprovado |
+| Testes automatizados | 70 testes aprovados |
+| Build | Aprovado |
+| Smoke E2E de publicação e despublicação | Aprovado |
+
+O teste de ponta a ponta verificou o funcionamento das operações de publicação e despublicação.
+
+### Intervenção do agente e supervisão humana
+
+O agente realizou a implementação das operações, a atualização da interface administrativa, a inclusão dos testes e a atualização do README.
+
+A implementação permaneceu restrita ao RF02, sem avançar para a listagem pública ou as inscrições de participantes.
+
+### Resultado
+
+O RF02 foi considerado concluído. O administrador agora consegue publicar e despublicar eventos pela área administrativa.
+
+Não foram realizados commits, pushes ou deploys. Não houve escritas no banco Turso nem alterações no ambiente de produção.
+
+### Próxima etapa
+
+A próxima iteração será dedicada ao RF03 — listagem pública de eventos, permitindo que visitantes visualizem os eventos disponibilizados pelo administrador.
