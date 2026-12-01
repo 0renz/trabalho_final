@@ -446,3 +446,29 @@ Não foram realizados commits, pushes ou deploys. Não houve escritas no banco T
 ### Próxima etapa
 
 A próxima iteração será dedicada ao RF03 — listagem pública de eventos, permitindo que visitantes visualizem os eventos disponibilizados pelo administrador.
+
+## Etapa 8 — Implementação da RF03: Listagem pública de eventos
+
+**Objetivo:** implementar uma página pública para consulta dos eventos publicados, sem necessidade de autenticação, permitindo que visitantes visualizem suas principais informações.
+
+**Implementação:** foi criada a rota `/eventos`, implementada como Server Component e acessível sem login. A página apresenta somente eventos cujo campo `publicado` esteja definido como `true`, exibindo nome, período de realização, carga horária, local e responsável. Também foi implementado um estado vazio para situações em que não existem eventos publicados.
+
+**Decisões técnicas:**
+- Criação da função `listarEventosPublicados`, responsável por consultar exclusivamente os eventos publicados.
+- Ordenação dos resultados por data de início e identificador.
+- Utilização de `dynamic = "force-dynamic"` para garantir que a listagem seja renderizada dinamicamente.
+- Revalidação das rotas `/admin` e `/eventos` nas operações de criação, edição, publicação e despublicação.
+- Reutilização da função `definirPublicacaoEvento` nos testes de integração com a RF02.
+- Nenhuma alteração no schema do banco de dados ou inclusão de novas dependências.
+
+**Testes e validações:** foram adicionados oito testes, totalizando 78 testes distribuídos em oito arquivos. As verificações contemplaram a consulta de eventos publicados, exclusão de eventos não publicados, ordenação, estado vazio, preservação dos dados e integração com as operações de publicação e despublicação da RF02.
+
+Também foram executados `npm run typecheck`, `npm run lint`, `npm test` e `npm run build`, todos concluídos com sucesso. O smoke test, realizado utilizando SQLite temporário, confirmou o comportamento esperado da listagem após diferentes operações de publicação e despublicação.
+
+**Intervenções humanas:** conforme o relatório da implementação, não foram necessárias intervenções humanas durante a execução dessa etapa. Nenhum arquivo do diretório `registros/` foi alterado pelo agente.
+
+**Ambiente e entrega:** os testes foram realizados localmente, sem escritas no banco remoto Turso. Não foram realizados deploy, commit ou push.
+
+**Resultado:** RF03 concluído e validado. A aplicação agora disponibiliza uma listagem pública de eventos publicados, integrada ao mecanismo administrativo de publicação implementado na RF02.
+
+**Próxima etapa:** iniciar a RF04 — Inscrição de participantes.
