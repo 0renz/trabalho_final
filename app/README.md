@@ -3,9 +3,9 @@
 MVP para centralizar inscrição, presença e certificados de eventos acadêmicos.
 
 **Status atual:** autenticação administrativa, criação/edição,
-publicação/despublicação e listagem pública de eventos implementadas. Página
-individual do evento, inscrição pública, presença e certificados ainda serão
-implementados nas próximas etapas.
+publicação/despublicação, listagem pública e inscrição pública de participantes
+implementadas. Validação específica de duplicidade, presença e certificados ainda
+serão implementados nas próximas etapas.
 
 ## Stack
 
@@ -44,6 +44,7 @@ Acesse:
 
 - aplicação: <http://localhost:3000>
 - eventos publicados: <http://localhost:3000/eventos>
+- detalhes e inscrição: <http://localhost:3000/eventos/1>
 - login da coordenação: <http://localhost:3000/login>
 - área administrativa: <http://localhost:3000/admin>
 - health check do banco: <http://localhost:3000/api/health>
@@ -116,6 +117,7 @@ perfis individuais no MVP.
 | --- | --- | --- |
 | `/login` | GET | Página de login. Se a sessão já for válida, redireciona para `/admin`. |
 | `/eventos` | GET | Listagem pública dos eventos com `publicado = true`. Não exige sessão. |
+| `/eventos/[id]` | GET | Detalhes públicos e formulário de inscrição de um evento publicado. ID inválido, evento inexistente ou não publicado respondem com `404`. |
 | `/api/auth/login` | POST | Autentica com o campo de formulário `senha`. Sucesso: `303` para `/admin`. Senha inválida ou corpo inválido: `303` para `/login?erro=1`. Falha de configuração: `303` para `/login?erro=2`. |
 | `/api/auth/logout` | POST | Encerra a sessão e responde com `303` para `/login`. Também remove o cookie quando a configuração de sessão está indisponível. |
 | `/admin` | GET | Área protegida com a lista de eventos. Sem sessão válida, redireciona para `/login`. |
@@ -225,6 +227,29 @@ Visitantes podem consultar `/eventos` sem autenticação.
   na home e no layout protegido de `/admin`.
 - Criar, editar, publicar e despublicar eventos revalidam `/admin` e `/eventos`.
 
+## Inscrição pública de participantes (RF04)
+
+Visitantes podem abrir `/eventos/[id]` a partir da listagem pública e se
+inscrever sem autenticação.
+
+- A página é um Server Component dinâmico (`dynamic = "force-dynamic"`) e só
+  exibe eventos com `publicado = true`; ID inválido, evento inexistente ou não
+  publicado respondem com `404`.
+- O formulário coleta nome, e-mail e instituição opcional. Nome e e-mail são
+  obrigatórios, e o e-mail precisa ter formato válido.
+- A validação fica em `src/lib/inscricoes.ts` e é repetida no servidor pela
+  Server Action.
+- A Server Action recebe o ID do evento por `bind`, consulta novamente o evento
+  no servidor e recusa a inscrição se ele não existir ou não estiver publicado.
+  Não há confiança em dados do cliente para autorizar a inscrição.
+- Após gravar, a ação redireciona para `/eventos/[id]?inscricao=sucesso` e a
+  página exibe uma confirmação.
+- A inscrição é criada com `presente = false`, `presente_em = null` e
+  `codigo_certificado = null`. A geração do código fica para a RF06.
+- O índice único de e-mail por evento continua ativo no banco. A validação
+  específica de duplicidade, com mensagem dedicada, pertence à RF05 e ainda não
+  foi implementada.
+
 ## Scripts
 
 | Comando | Função |
@@ -296,6 +321,17 @@ A suíte cobre:
   links administrativos;
 - ações de criação, edição e publicação exigindo sessão, tratamento de evento
   inexistente e falhas de persistência;
+- validação de inscrições obrigatórias, normalização de textos, instituição
+  opcional e rejeição de e-mail inválido;
+- criação de inscrição sem código de certificado, com `presente = false` e
+  `presente_em = null`;
+- preservação de inscrições existentes e permissão de código nulo após a
+  migration 0001;
+- página individual exibindo dados do evento e formulário, confirmação de
+  inscrição e `404` para evento não publicado ou ID inválido;
+- ação de inscrição recusando evento inválido, inexistente ou não publicado,
+  gravando para evento publicado e tratando falhas de consulta e persistência;
+- formulário público com campos obrigatórios, e-mail e instituição opcional;
 - leitura de eventos e inscrições;
 - unicidade de e-mail por evento sem diferenciar maiúsculas/minúsculas;
 - permissão do mesmo e-mail em eventos diferentes;
@@ -307,7 +343,9 @@ A suíte cobre:
 
 - `eventos`: dados do evento, carga horária, publicação e responsável.
 - `inscricoes`: dados do participante, presença e código do certificado.
-  O e-mail é único por evento (comparação sem diferenciar maiúsculas).
+  O e-mail é único por evento (comparação sem diferenciar maiúsculas). O código
+  do certificado é opcional até a RF06; inscrições novas são gravadas com
+  `codigo_certificado = null`.
 
 A presença é registrada por evento, não por atividade/palestra. Essa é uma
 decisão de escopo do MVP.
@@ -335,6 +373,14 @@ decisão de escopo do MVP.
 - **Listagem pública dinâmica:** `/eventos` usa `force-dynamic` e consulta
   apenas eventos publicados, evitando cache estático de uma lista que muda com
   as ações administrativas.
+- **Inscrição sem login:** a página individual e a Server Action não leem
+  cookies. A ação reconsulta o evento e só grava se ele estiver publicado.
+- **Código de certificado opcional na inscrição:** a migration 0001 reconstrói a
+  tabela `inscricoes` para remover o `NOT NULL` de `codigo_certificado`,
+  preservando dados e índices. O código será gerado na RF06.
+- **Duplicidade tratada depois:** o banco mantém a unicidade de e-mail por
+  evento, mas a RF04 não implementa a validação e a mensagem específicas da
+  RF05.
 
 ## Configuração de produção (Vercel + Turso)
 
@@ -364,8 +410,12 @@ qualquer arquivo versionado. Use `.env.local` (ignorado) ou o painel da Vercel.
   runtime e não foram corrigidas com `--force` para evitar quebra/downgrade.
 - O deploy deve ser validado manualmente nos provedores; o repositório não
   contém credenciais nem automação de publicação.
-- Pendentes de implementação: página pública individual de evento, exclusão de
-  eventos, inscrição pública, listagem de inscritos, presença, certificados PDF
-  e consulta pública por código.
+- Pendentes de implementação: validação específica de inscrições duplicadas
+  (RF05), geração de código de certificado (RF06), exclusão de eventos,
+  listagem de inscritos, presença, certificados PDF e consulta pública por
+  código.
+- A migration 0001 altera a nulabilidade de `codigo_certificado`; ela deve ser
+  aplicada no banco de produção antes de usar a inscrição pública em ambiente
+  remoto.
 - A autenticação ainda não possui rate limiting, contas individuais, auditoria
   ou proteção CSRF explícita.

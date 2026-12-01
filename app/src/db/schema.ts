@@ -52,7 +52,7 @@ export const inscricoes = sqliteTable(
       .notNull()
       .default(false),
     presenteEm: text("presente_em"),
-    codigoCertificado: text("codigo_certificado").notNull().unique(),
+    codigoCertificado: text("codigo_certificado").unique(),
     criadoEm: text("criado_em").notNull().default(criadoEm),
   },
   (tabela) => [

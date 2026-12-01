@@ -100,6 +100,15 @@ describe("página pública de eventos", () => {
     expect(html).not.toContain('href="/login');
   });
 
+  it("oferece acesso à página individual de inscrição", async () => {
+    estado.eventos = [EVENTO_PUBLICADO];
+
+    const html = await renderizarPagina();
+
+    expect(html).toContain('href="/eventos/1"');
+    expect(html).toContain("Ver detalhes e inscrever-se");
+  });
+
   it("exibe mensagem informativa quando não há eventos publicados", async () => {
     const html = await renderizarPagina();
 

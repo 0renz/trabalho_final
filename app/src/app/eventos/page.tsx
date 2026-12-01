@@ -128,6 +128,13 @@ export default async function EventosPublicosPage() {
                       </dd>
                     </div>
                   </dl>
+
+                  <Link
+                    href={`/eventos/${evento.id}`}
+                    className="mt-5 inline-block rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2"
+                  >
+                    Ver detalhes e inscrever-se
+                  </Link>
                 </article>
               </li>
             ))}
