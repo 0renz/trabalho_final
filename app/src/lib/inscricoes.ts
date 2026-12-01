@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import { z } from "zod";
 import type * as schema from "@/db/schema";
@@ -88,6 +88,10 @@ export const inscricaoSchema = z.object({
 
 export type DadosInscricao = z.infer<typeof inscricaoSchema>;
 export type Inscricao = typeof inscricoes.$inferSelect;
+export type ParticipanteDoEvento = Pick<
+  Inscricao,
+  "id" | "nome" | "email" | "instituicao" | "criadoEm"
+>;
 
 function obterCodigo(erro: Error, chave: "code" | "extendedCode") {
   const valor = (erro as Error & Record<string, unknown>)[chave];
@@ -184,6 +188,23 @@ export async function inscricaoJaExiste(
     .limit(1);
 
   return inscricao !== undefined;
+}
+
+export async function listarInscricoesPorEvento(
+  banco: Banco,
+  eventoId: number,
+): Promise<ParticipanteDoEvento[]> {
+  return banco
+    .select({
+      id: inscricoes.id,
+      nome: inscricoes.nome,
+      email: inscricoes.email,
+      instituicao: inscricoes.instituicao,
+      criadoEm: inscricoes.criadoEm,
+    })
+    .from(inscricoes)
+    .where(eq(inscricoes.eventoId, eventoId))
+    .orderBy(asc(inscricoes.criadoEm), asc(inscricoes.id));
 }
 
 export async function criarInscricao(

@@ -171,6 +171,13 @@ export default async function AdminPage({ searchParams }: Props) {
 
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
+                    href={`/admin/eventos/${evento.id}/inscricoes`}
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200"
+                  >
+                    Participantes
+                  </Link>
+
+                  <Link
                     href={`/admin/eventos/${evento.id}/editar`}
                     className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200"
                   >

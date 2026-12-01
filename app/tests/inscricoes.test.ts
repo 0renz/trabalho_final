@@ -16,6 +16,7 @@ import {
   inscricaoSchema,
   LIMITE_INSTITUICAO_INSCRICAO,
   LIMITE_NOME_INSCRICAO,
+  listarInscricoesPorEvento,
   MENSAGEM_INSCRICAO_DUPLICADA,
 } from "../src/lib/inscricoes";
 
@@ -75,6 +76,28 @@ async function criarEvento(nome = "Semana de Tecnologia") {
     .returning();
 
   return evento;
+}
+
+async function inserirInscricao(
+  eventoId: number,
+  nome: string,
+  email: string,
+  criadoEm: string,
+  instituicao: string | null = "IFSul",
+) {
+  const [inscricao] = await banco.db
+    .insert(schema.inscricoes)
+    .values({
+      eventoId,
+      nome,
+      email,
+      instituicao,
+      codigoCertificado: `certificado-${email}`,
+      criadoEm,
+    })
+    .returning();
+
+  return inscricao;
 }
 
 beforeAll(async () => {
@@ -397,5 +420,106 @@ describe("persistência de inscrições", () => {
     expect(primeira.codigoCertificado).toMatch(PADRAO_CODIGO_CERTIFICADO);
     expect(segunda.codigoCertificado).toMatch(PADRAO_CODIGO_CERTIFICADO);
     expect(segunda.codigoCertificado).not.toBe(primeira.codigoCertificado);
+  });
+});
+
+describe("listagem administrativa de inscrições", () => {
+  it("lista somente as inscrições do evento e preserva os dados cadastrais", async () => {
+    const evento = await criarEvento("Evento selecionado");
+    const outroEvento = await criarEvento("Outro evento");
+
+    const ana = await inserirInscricao(
+      evento.id,
+      "Ana Souza",
+      "ana@example.com",
+      "2026-11-30T10:00:00.000Z",
+    );
+    await inserirInscricao(
+      outroEvento.id,
+      "Bia Lima",
+      "bia@example.com",
+      "2026-11-30T11:00:00.000Z",
+    );
+
+    const participantes = await listarInscricoesPorEvento(banco.db, evento.id);
+
+    expect(participantes).toEqual([
+      {
+        id: ana.id,
+        nome: "Ana Souza",
+        email: "ana@example.com",
+        instituicao: "IFSul",
+        criadoEm: "2026-11-30T10:00:00.000Z",
+      },
+    ]);
+    expect(participantes[0]).not.toHaveProperty("codigoCertificado");
+    expect(participantes[0]).not.toHaveProperty("presente");
+    expect(participantes[0]).not.toHaveProperty("presenteEm");
+  });
+
+  it("retorna lista vazia para evento sem inscrições", async () => {
+    const evento = await criarEvento("Evento sem inscrições");
+
+    await expect(
+      listarInscricoesPorEvento(banco.db, evento.id),
+    ).resolves.toEqual([]);
+  });
+
+  it("retorna lista vazia para evento inexistente", async () => {
+    await expect(listarInscricoesPorEvento(banco.db, 9999)).resolves.toEqual(
+      [],
+    );
+  });
+
+  it("ordena por data de inscrição e usa o identificador como desempate", async () => {
+    const evento = await criarEvento("Evento com ordenação");
+
+    const maisRecente = await inserirInscricao(
+      evento.id,
+      "Carlos Tarde",
+      "carlos@example.com",
+      "2026-11-30T12:00:00.000Z",
+    );
+    const primeiroEmpate = await inserirInscricao(
+      evento.id,
+      "Ana Manhã",
+      "ana@example.com",
+      "2026-11-30T08:00:00.000Z",
+    );
+    const segundoEmpate = await inserirInscricao(
+      evento.id,
+      "Bia Manhã",
+      "bia@example.com",
+      "2026-11-30T08:00:00.000Z",
+    );
+
+    const participantes = await listarInscricoesPorEvento(banco.db, evento.id);
+
+    expect(participantes.map((participante) => participante.id)).toEqual([
+      primeiroEmpate.id,
+      segundoEmpate.id,
+      maisRecente.id,
+    ]);
+  });
+
+  it("preserva instituição ausente como nula", async () => {
+    const evento = await criarEvento("Evento com instituição opcional");
+    const participante = await inserirInscricao(
+      evento.id,
+      "Diego Alves",
+      "diego@example.com",
+      "2026-11-30T09:00:00.000Z",
+      null,
+    );
+
+    const [listado] = await listarInscricoesPorEvento(banco.db, evento.id);
+
+    expect(listado).toMatchObject({
+      id: participante.id,
+      nome: participante.nome,
+      email: participante.email,
+      instituicao: null,
+      criadoEm: participante.criadoEm,
+    });
   });
 });

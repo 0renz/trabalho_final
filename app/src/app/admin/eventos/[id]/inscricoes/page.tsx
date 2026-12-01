@@ -1,0 +1,186 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { db } from "@/db/client";
+import { exigirSessaoAdminOuRedirecionar } from "@/lib/admin";
+import { buscarEvento } from "@/lib/eventos";
+import { listarInscricoesPorEvento } from "@/lib/inscricoes";
+
+export const metadata: Metadata = {
+  title: "Participantes do evento — Semana Acadêmica",
+};
+
+export const dynamic = "force-dynamic";
+
+type Props = {
+  params: Promise<{ id: string }>;
+};
+
+function formatarData(data: string | null): string {
+  if (!data) {
+    return "Data não informada";
+  }
+
+  const valor = new Date(`${data}T00:00:00Z`);
+
+  if (Number.isNaN(valor.getTime())) {
+    return data;
+  }
+
+  return new Intl.DateTimeFormat("pt-BR", {
+    dateStyle: "short",
+    timeZone: "UTC",
+  }).format(valor);
+}
+
+function formatarPeriodo(dataInicio: string, dataFim: string | null): string {
+  if (!dataFim || dataFim === dataInicio) {
+    return formatarData(dataInicio);
+  }
+
+  return `${formatarData(dataInicio)} a ${formatarData(dataFim)}`;
+}
+
+function formatarDataInscricao(data: string): string {
+  const valor = new Date(data);
+
+  if (Number.isNaN(valor.getTime())) {
+    return data;
+  }
+
+  return new Intl.DateTimeFormat("pt-BR", {
+    dateStyle: "short",
+    timeStyle: "short",
+    timeZone: "UTC",
+  }).format(valor);
+}
+
+function formatarQuantidade(total: number): string {
+  if (total === 0) {
+    return "Nenhum participante inscrito";
+  }
+
+  return `${total} ${total === 1 ? "participante inscrito" : "participantes inscritos"}`;
+}
+
+export default async function ParticipantesDoEventoPage({ params }: Props) {
+  await exigirSessaoAdminOuRedirecionar();
+
+  const { id } = await params;
+  const eventoId = Number(id);
+
+  if (!Number.isSafeInteger(eventoId) || eventoId <= 0) {
+    notFound();
+  }
+
+  const evento = await buscarEvento(db, eventoId);
+
+  if (!evento) {
+    notFound();
+  }
+
+  const participantes = await listarInscricoesPorEvento(db, evento.id);
+
+  return (
+    <main className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-10">
+      <Link
+        href="/admin"
+        className="w-fit text-sm text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline"
+      >
+        ← Voltar para eventos
+      </Link>
+
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="text-sm font-medium text-slate-500">
+            Área administrativa
+          </p>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">
+            Participantes do evento
+          </h1>
+          <p className="mt-2 text-lg font-medium text-slate-800">
+            {evento.nome}
+          </p>
+          <p className="mt-1 text-sm text-slate-600">
+            {formatarPeriodo(evento.dataInicio, evento.dataFim)} ·{" "}
+            {evento.cargaHoraria} h
+          </p>
+        </div>
+
+        <span
+          className={
+            evento.publicado
+              ? "rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200"
+              : "rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-200"
+          }
+        >
+          {evento.publicado ? "Publicado" : "Não publicado"}
+        </span>
+      </div>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-semibold tracking-tight text-slate-900">
+            Inscrições
+          </h2>
+          <p className="text-sm text-slate-600">
+            {formatarQuantidade(participantes.length)}
+          </p>
+        </div>
+
+        {participantes.length === 0 ? (
+          <div className="mt-6 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center">
+            <p className="font-medium text-slate-700">
+              Este evento ainda não possui inscrições.
+            </p>
+            <p className="mt-1 text-sm text-slate-500">
+              Os participantes aparecerão aqui após a inscrição pública.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-6 overflow-x-auto">
+            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+              <caption className="sr-only">
+                Participantes inscritos em {evento.nome}
+              </caption>
+              <thead>
+                <tr className="text-xs uppercase tracking-wide text-slate-500">
+                  <th scope="col" className="px-3 py-3 font-medium">
+                    Nome
+                  </th>
+                  <th scope="col" className="px-3 py-3 font-medium">
+                    E-mail
+                  </th>
+                  <th scope="col" className="px-3 py-3 font-medium">
+                    Instituição
+                  </th>
+                  <th scope="col" className="px-3 py-3 font-medium">
+                    Data de inscrição
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {participantes.map((participante) => (
+                  <tr key={participante.id} className="text-slate-700">
+                    <td className="whitespace-nowrap px-3 py-3 font-medium text-slate-900">
+                      {participante.nome}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3">
+                      {participante.email}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3">
+                      {participante.instituicao ?? "Não informada"}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3">
+                      {formatarDataInscricao(participante.criadoEm)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}

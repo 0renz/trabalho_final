@@ -7,6 +7,7 @@ import type { Evento } from "../src/lib/eventos";
 
 const estado = vi.hoisted(() => ({
   evento: undefined as Evento | undefined,
+  listarInscricoes: vi.fn(),
   naoEncontrado: vi.fn((): never => {
     throw new Error("nao-encontrado");
   }),
@@ -48,6 +49,10 @@ vi.mock("../src/lib/eventos", async (importOriginal) => {
   };
 });
 
+vi.mock("../src/lib/inscricoes", () => ({
+  listarInscricoesPorEvento: estado.listarInscricoes,
+}));
+
 vi.mock("../src/app/eventos/[id]/actions", () => ({
   inscreverParticipante: vi.fn(),
 }));
@@ -88,6 +93,7 @@ async function renderizarPagina(
 
 beforeEach(() => {
   estado.evento = EVENTO_PUBLICADO;
+  estado.listarInscricoes.mockClear();
   estado.naoEncontrado.mockClear();
   vi.mocked(buscarEvento).mockClear();
 });
@@ -113,6 +119,14 @@ describe("página pública individual de evento", () => {
     await renderizarPagina("42");
 
     expect(buscarEvento).toHaveBeenCalledWith(expect.anything(), 42);
+  });
+
+  it("não consulta nem exibe inscrições administrativas", async () => {
+    const html = await renderizarPagina();
+
+    expect(estado.listarInscricoes).not.toHaveBeenCalled();
+    expect(html).not.toContain("Participantes do evento");
+    expect(html).not.toContain("CERT-");
   });
 
   it("exibe confirmação após a inscrição", async () => {

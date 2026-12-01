@@ -4,8 +4,9 @@ MVP para centralizar inscrição, presença e certificados de eventos acadêmico
 
 **Status atual:** autenticação administrativa, criação/edição,
 publicação/despublicação, listagem pública, inscrição pública com validação de
-duplicidade e geração de código de certificado implementadas. Presença e emissão
-de certificados ainda serão implementados nas próximas etapas.
+duplicidade, geração de código de certificado e listagem administrativa de
+participantes implementadas. Presença e emissão de certificados ainda serão
+implementados nas próximas etapas.
 
 ## Stack
 
@@ -193,7 +194,7 @@ A coordenação pode listar, criar, editar, publicar e despublicar eventos pela
 área administrativa.
 
 - `/admin` lista os eventos em ordem de data de início, exibe o status de
-  publicação e os links de edição.
+  publicação e os links de edição e de participantes.
 - `/admin/eventos/novo` cria um evento; `/admin/eventos/[id]/editar` carrega os
   dados atuais para edição.
 - A validação fica em `src/lib/eventos.ts` e é repetida no servidor pelas Server
@@ -306,6 +307,29 @@ que persiste os dados do participante.
   reutilizando o gerador e tratando colisões; nenhuma operação remota foi
   executada nesta etapa.
 
+## Listagem administrativa de participantes (RF08)
+
+A coordenação pode consultar, somente para leitura, as inscrições de um evento
+específico.
+
+- Cada evento em `/admin` possui o link "Participantes", que abre
+  `/admin/eventos/[id]/inscricoes`.
+- A página é um Server Component dinâmico, exige sessão administrativa no
+  layout, na própria página e no proxy, e valida o identificador antes de
+  consultar. ID inválido ou evento inexistente respondem com `404`.
+- A consulta `listarInscricoesPorEvento` em `src/lib/inscricoes.ts` filtra
+  exclusivamente por `evento_id`, seleciona apenas `id`, `nome`, `email`,
+  `instituicao` e `criado_em` e ordena por `criado_em` e `id`. O código de
+  certificado e os dados de presença não são carregados nem exibidos.
+- A tabela apresenta nome, e-mail, instituição (ou "Não informada") e data de
+  inscrição. A página mostra o nome e o período do evento, o status de
+  publicação, a quantidade total de participantes e um estado vazio quando não
+  há inscrições.
+- O link "Voltar para eventos" retorna para `/admin`.
+- Não há paginação, filtros, pesquisa, edição, exclusão, presença, exportação ou
+  qualquer escrita nesta etapa. A lista carrega todas as inscrições do evento;
+  uma evolução futura pode adicionar paginação se o volume justificar.
+
 ## Scripts
 
 | Comando | Função |
@@ -361,9 +385,10 @@ A suíte cobre:
 - login com sucesso, senha incorreta, corpo inválido e configuração ausente;
 - logout com e sem configuração válida;
 - proxy liberando sessão válida e bloqueando sessão ausente, adulterada,
-  expirada ou sem configuração;
+  expirada ou sem configuração, inclusive na rota de participantes;
 - redirecionamento sem preservar parâmetros de URL;
 - proteção dupla da página `/admin`;
+- link de participantes na listagem administrativa de eventos;
 - validação de eventos obrigatórios, datas, carga horária e normalização;
 - criação, listagem, leitura e edição de eventos em SQLite temporário;
 - preservação de `id`, criação, publicação e inscrições ao editar;
@@ -393,6 +418,13 @@ A suíte cobre:
   migration 0001 e múltiplas inscrições históricas sem código;
 - página individual exibindo dados do evento e formulário, confirmação de
   inscrição e `404` para evento não publicado ou ID inválido;
+- listagem administrativa filtrando inscrições pelo evento, excluindo outros
+  eventos, preservando os dados cadastrais, retornando lista vazia e ordenando
+  por data de inscrição e identificador;
+- página administrativa de participantes exigindo sessão, exibindo evento,
+  dados, quantidade, estado vazio, status de publicação e link de retorno;
+- página de participantes respondendo com `404` para ID inválido ou evento
+  inexistente sem consultar inscrições de outro evento;
 - ação de inscrição recusando evento inválido, inexistente ou não publicado,
   gravando para evento publicado e tratando falhas de consulta e persistência;
 - ação de inscrição retornando erro no campo e-mail quando há duplicidade;
@@ -444,6 +476,10 @@ decisão de escopo do MVP.
   as ações administrativas.
 - **Inscrição sem login:** a página individual e a Server Action não leem
   cookies. A ação reconsulta o evento e só grava se ele estiver publicado.
+- **Participantes somente leitura:** a consulta administrativa filtra por
+  `evento_id`, valida o evento antes de buscar as inscrições e não seleciona
+  código de certificado nem dados de presença. A quantidade exibida vem do
+  tamanho da própria lista, sem consulta adicional.
 - **Código de certificado gerado na inscrição:** a migration 0001 tornou o campo
   nullable para preservar inscrições históricas. A RF06 gera `CERT-` + 32
   hexadecimais com `randomBytes` no servidor, tenta novamente em colisões e usa o
@@ -482,8 +518,10 @@ qualquer arquivo versionado. Use `.env.local` (ignorado) ou o painel da Vercel.
   runtime e não foram corrigidas com `--force` para evitar quebra/downgrade.
 - O deploy deve ser validado manualmente nos provedores; o repositório não
   contém credenciais nem automação de publicação.
-- Pendentes de implementação: exclusão de eventos, listagem de inscritos,
-  presença, certificados PDF e consulta pública por código.
+- Pendentes de implementação: exclusão de eventos, presença, certificados PDF e
+  consulta pública por código.
+- A listagem administrativa de participantes não possui paginação nem filtros;
+  com muitos inscritos, isso pode exigir evolução de interface e consulta.
 - Inscrições históricas com `codigo_certificado = NULL` não são preenchidas
   automaticamente. Se existirem em produção, um backfill autorizado e idempotente
   deve ser executado antes de exigir código em todas as consultas públicas.

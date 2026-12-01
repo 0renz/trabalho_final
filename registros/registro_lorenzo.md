@@ -530,3 +530,37 @@ O smoke test local confirmou que a primeira inscrição foi realizada com sucess
 **Resultado:** RF05 concluído. O fluxo de inscrições agora valida os dados recebidos e impede inscrições duplicadas por e-mail dentro do mesmo evento, permitindo que o mesmo endereço seja utilizado em eventos diferentes.
 
 **Próxima etapa:** iniciar a RF06 — Geração de código único de certificado.
+
+## Etapa 11 — Implementação da RF06: Geração de código único de certificado
+
+**Objetivo:** implementar a geração automática de códigos únicos de certificado para cada nova inscrição realizada na aplicação.
+
+**Implementação:** foi criado o módulo `src/lib/codigos-certificado.ts`, responsável pela geração dos códigos utilizando `randomBytes`, da biblioteca `node:crypto`.
+
+O formato adotado foi `CERT-` seguido de 32 caracteres hexadecimais maiúsculos, totalizando 37 caracteres e oferecendo 128 bits de entropia.
+
+A função `criarInscricao`, localizada em `src/lib/inscricoes.ts`, foi modificada para gerar o código no servidor e persistir o valor junto aos demais dados da inscrição, na mesma operação de inserção.
+
+**Decisões técnicas:**
+
+- Utilização de `randomBytes` como fonte criptograficamente segura de aleatoriedade.
+- Geração de códigos sem informações pessoais, identificadores sequenciais ou timestamps.
+- Reutilização do índice único `inscricoes_codigo_certificado_unique`, já existente nas migrations anteriores.
+- Implementação de até cinco tentativas em caso de colisão de códigos.
+- Refinamento do tratamento de conflitos para distinguir duplicidade de e-mail de colisão de código de certificado.
+- Garantia de que o cliente não possa determinar o código enviado ao banco.
+- Preservação de inscrições históricas cujo campo `codigo_certificado` possui valor `NULL`.
+
+Não foi necessária a criação de uma nova migration. Também não foi executado backfill remoto dos registros históricos.
+
+**Testes e validações:** o projeto passou a contabilizar 121 testes automatizados, todos aprovados. Também foram executados `npm run lint`, `npm test` e `npm run build`, sem erros.
+
+O smoke test, realizado com banco temporário, confirmou a geração de códigos distintos, o bloqueio de inscrições duplicadas, a recusa de inscrições em eventos não publicados e a rejeição de códigos duplicados diretamente pelo SQLite.
+
+**Intervenções humanas:** não foram informadas intervenções humanas durante a implementação.
+
+**Ambiente e entrega:** a implementação foi validada localmente. Não houve alterações no banco remoto, deploy ou commit. Nenhum backfill foi executado em produção.
+
+**Resultado:** RF06 concluído. Cada nova inscrição válida passa a receber automaticamente um código único de certificado, persistido junto aos dados do participante.
+
+**Próxima etapa:** iniciar a RF08 — Listagem administrativa de participantes.

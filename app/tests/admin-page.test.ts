@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AdminPage from "../src/app/admin/page";
 import {
@@ -23,6 +25,20 @@ vi.mock("next/headers", () => ({
 vi.mock("next/navigation", () => ({
   redirect: estado.redirecionar,
 }));
+
+vi.mock("next/link", async () => {
+  const { createElement } = await import("react");
+
+  return {
+    default: ({
+      href,
+      children,
+    }: {
+      href: string;
+      children: ReactNode;
+    }) => createElement("a", { href }, children),
+  };
+});
 
 vi.mock("../src/db/client", () => ({
   db: {},
@@ -71,6 +87,31 @@ describe("página da área administrativa", () => {
 
     await expect(renderizarAdminPage()).resolves.toBeTruthy();
     expect(estado.redirecionar).not.toHaveBeenCalled();
+  });
+
+  it("exibe link para os participantes de cada evento", async () => {
+    const armazem = new ArmazemCookiesFake();
+    usarArmazem(armazem);
+    await iniciarSessaoAdmin(armazem);
+    estado.eventos = [
+      {
+        id: 7,
+        nome: "Semana Acadêmica",
+        descricao: "Evento de teste.",
+        dataInicio: "2026-11-23",
+        dataFim: "2026-11-27",
+        cargaHoraria: 20,
+        local: "Auditório",
+        responsavelNome: "Coordenação",
+        publicado: true,
+        criadoEm: "2026-11-01T00:00:00.000Z",
+      },
+    ];
+
+    const html = renderToStaticMarkup(await renderizarAdminPage());
+
+    expect(html).toContain('href="/admin/eventos/7/inscricoes"');
+    expect(html).toContain("Participantes");
   });
 
   it("redireciona para o login sem sessão", async () => {
