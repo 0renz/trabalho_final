@@ -8,7 +8,15 @@ import { drizzle } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as schema from "../src/db/schema";
-import { criarInscricao, inscricaoSchema } from "../src/lib/inscricoes";
+import {
+  criarInscricao,
+  InscricaoDuplicadaError,
+  inscricaoJaExiste,
+  inscricaoSchema,
+  LIMITE_INSTITUICAO_INSCRICAO,
+  LIMITE_NOME_INSCRICAO,
+  MENSAGEM_INSCRICAO_DUPLICADA,
+} from "../src/lib/inscricoes";
 
 function criarBanco(caminho: string) {
   const client = createClient({ url: `file:${caminho}` });
@@ -89,7 +97,7 @@ describe("validação de inscrições", () => {
   it("aceita dados válidos e normaliza os textos", () => {
     const resultado = inscricaoSchema.safeParse({
       nome: "  Ana Souza  ",
-      email: "  ana@example.com  ",
+      email: "  ANA@EXAMPLE.COM  ",
       instituicao: "  IFSul  ",
     });
 
@@ -153,6 +161,41 @@ describe("validação de inscrições", () => {
       expect(resultado.success).toBe(false);
     }
   });
+
+  it("aceita nome, e-mail e instituição nos limites máximos", () => {
+    const emailNoLimite = `${"a".repeat(64)}@${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(61)}`;
+
+    const resultado = inscricaoSchema.safeParse({
+      nome: "a".repeat(LIMITE_NOME_INSCRICAO),
+      email: emailNoLimite,
+      instituicao: "b".repeat(LIMITE_INSTITUICAO_INSCRICAO),
+    });
+
+    expect(resultado.success).toBe(true);
+  });
+
+  it("rejeita textos acima dos limites", () => {
+    const emailLongo = `${"a".repeat(64)}@${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(62)}`;
+
+    const resultados = [
+      inscricaoSchema.safeParse({
+        ...DADOS_VALIDOS,
+        nome: "a".repeat(LIMITE_NOME_INSCRICAO + 1),
+      }),
+      inscricaoSchema.safeParse({
+        ...DADOS_VALIDOS,
+        email: emailLongo,
+      }),
+      inscricaoSchema.safeParse({
+        ...DADOS_VALIDOS,
+        instituicao: "a".repeat(LIMITE_INSTITUICAO_INSCRICAO + 1),
+      }),
+    ];
+
+    for (const resultado of resultados) {
+      expect(resultado.success).toBe(false);
+    }
+  });
 });
 
 describe("persistência de inscrições", () => {
@@ -177,6 +220,76 @@ describe("persistência de inscrições", () => {
       .where(eq(schema.inscricoes.id, inscricao.id));
 
     expect(relida).toEqual(inscricao);
+  });
+
+  it("grava o e-mail normalizado", async () => {
+    const evento = await criarEvento();
+
+    const inscricao = await criarInscricao(banco.db, evento.id, {
+      ...DADOS_VALIDOS,
+      email: "  ANA@EXAMPLE.COM  ",
+    });
+
+    expect(inscricao.email).toBe("ana@example.com");
+  });
+
+  it("impede e-mail duplicado no mesmo evento ignorando maiúsculas", async () => {
+    const evento = await criarEvento();
+
+    await criarInscricao(banco.db, evento.id, DADOS_VALIDOS);
+
+    await expect(
+      criarInscricao(banco.db, evento.id, {
+        ...DADOS_VALIDOS,
+        email: "ANA@EXAMPLE.COM",
+      }),
+    ).rejects.toMatchObject({
+      name: "InscricaoDuplicadaError",
+      message: MENSAGEM_INSCRICAO_DUPLICADA,
+    });
+
+    const registros = await banco.db.select().from(schema.inscricoes);
+    expect(registros).toHaveLength(1);
+  });
+
+  it("permite e-mails diferentes no mesmo evento", async () => {
+    const evento = await criarEvento();
+
+    await criarInscricao(banco.db, evento.id, DADOS_VALIDOS);
+    await criarInscricao(banco.db, evento.id, {
+      ...DADOS_VALIDOS,
+      email: "bia@example.com",
+    });
+
+    const registros = await banco.db.select().from(schema.inscricoes);
+    expect(registros).toHaveLength(2);
+  });
+
+  it("identifica inscrição existente sem diferenciar maiúsculas", async () => {
+    const evento = await criarEvento();
+    const outroEvento = await criarEvento("Outro evento");
+
+    await criarInscricao(banco.db, evento.id, DADOS_VALIDOS);
+
+    await expect(
+      inscricaoJaExiste(banco.db, evento.id, "ANA@EXAMPLE.COM"),
+    ).resolves.toBe(true);
+    await expect(
+      inscricaoJaExiste(banco.db, evento.id, "bia@example.com"),
+    ).resolves.toBe(false);
+    await expect(
+      inscricaoJaExiste(banco.db, outroEvento.id, DADOS_VALIDOS.email),
+    ).resolves.toBe(false);
+  });
+
+  it("lança InscricaoDuplicadaError com a mensagem dedicada", async () => {
+    const evento = await criarEvento();
+
+    await criarInscricao(banco.db, evento.id, DADOS_VALIDOS);
+
+    await expect(
+      criarInscricao(banco.db, evento.id, DADOS_VALIDOS),
+    ).rejects.toBeInstanceOf(InscricaoDuplicadaError);
   });
 
   it("preserva inscrições existentes e permite código nulo na migration", async () => {

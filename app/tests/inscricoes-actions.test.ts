@@ -4,7 +4,11 @@ import {
   buscarEvento as buscarEventoNoBanco,
   type Evento,
 } from "../src/lib/eventos";
-import { criarInscricao as criarInscricaoNoBanco } from "../src/lib/inscricoes";
+import {
+  criarInscricao as criarInscricaoNoBanco,
+  InscricaoDuplicadaError,
+  MENSAGEM_INSCRICAO_DUPLICADA,
+} from "../src/lib/inscricoes";
 
 const estado = vi.hoisted(() => ({
   redirecionar: vi.fn((destino: string): never => {
@@ -154,7 +158,7 @@ describe("ação de inscrição pública", () => {
         {},
         criarFormData({
           nome: "  Ana Souza  ",
-          email: "  ana@example.com  ",
+          email: "  ANA@EXAMPLE.COM  ",
           instituicao: "  IFSul  ",
         }),
       ),
@@ -205,6 +209,20 @@ describe("ação de inscrição pública", () => {
       erroGeral: "Não foi possível carregar o evento. Tente novamente.",
     });
     expect(criarInscricaoNoBanco).not.toHaveBeenCalled();
+  });
+
+  it("retorna erro no campo e-mail quando a inscrição está duplicada", async () => {
+    vi.mocked(buscarEventoNoBanco).mockResolvedValue(EVENTO_PUBLICADO);
+    vi.mocked(criarInscricaoNoBanco).mockRejectedValue(
+      new InscricaoDuplicadaError(),
+    );
+
+    const resultado = await inscreverParticipante(1, {}, criarFormData());
+
+    expect(resultado).toEqual({
+      errosCampo: { email: [MENSAGEM_INSCRICAO_DUPLICADA] },
+    });
+    expect(estado.redirecionar).not.toHaveBeenCalled();
   });
 
   it("retorna erro geral quando a gravação falha", async () => {

@@ -3,9 +3,9 @@
 MVP para centralizar inscrição, presença e certificados de eventos acadêmicos.
 
 **Status atual:** autenticação administrativa, criação/edição,
-publicação/despublicação, listagem pública e inscrição pública de participantes
-implementadas. Validação específica de duplicidade, presença e certificados ainda
-serão implementados nas próximas etapas.
+publicação/despublicação, listagem pública e inscrição pública com validação de
+duplicidade implementadas. Presença e certificados ainda serão implementados nas
+próximas etapas.
 
 ## Stack
 
@@ -246,9 +246,32 @@ inscrever sem autenticação.
   página exibe uma confirmação.
 - A inscrição é criada com `presente = false`, `presente_em = null` e
   `codigo_certificado = null`. A geração do código fica para a RF06.
-- O índice único de e-mail por evento continua ativo no banco. A validação
-  específica de duplicidade, com mensagem dedicada, pertence à RF05 e ainda não
-  foi implementada.
+- O índice único de e-mail por evento permanece ativo; a validação específica de
+  duplicidade é descrita na seção da RF05.
+
+## Validação de inscrições e duplicidade (RF05)
+
+A inscrição pública impede que o mesmo participante se inscreva duas vezes no
+mesmo evento.
+
+- Nome, e-mail e instituição são normalizados com `trim`; o e-mail também é
+  convertido para minúsculas antes da validação e da gravação.
+- Os limites são 150 caracteres para nome, 254 para e-mail e 150 para
+  instituição; valores acima são recusados com erro no campo correspondente.
+- A verificação `inscricaoJaExiste` compara `evento_id` e `lower(email)`, então
+  variações de maiúsculas/minúsculas são tratadas como o mesmo e-mail.
+- O mesmo e-mail continua permitido em eventos diferentes; e-mails diferentes
+  são permitidos no mesmo evento.
+- `criarInscricao` consulta a existência antes de inserir e também traduz o
+  conflito de unicidade do SQLite para `InscricaoDuplicadaError`. Essa segunda
+  barreira cobre a corrida entre a consulta e a inserção.
+- A Server Action retorna o erro no campo `email` com a mensagem "Já existe uma
+  inscrição com este e-mail para este evento." e não redireciona para a tela de
+  sucesso.
+- O formulário já exibe `errosCampo.email`; não foi necessária alteração
+  estrutural na interface.
+- O índice único `ux_inscricoes_evento_email`, já existente, permanece como
+  garantia no banco. Nenhuma migration nova foi necessária.
 
 ## Scripts
 
@@ -323,6 +346,7 @@ A suíte cobre:
   inexistente e falhas de persistência;
 - validação de inscrições obrigatórias, normalização de textos, instituição
   opcional e rejeição de e-mail inválido;
+- normalização de e-mail para minúsculas e limites de nome, e-mail e instituição;
 - criação de inscrição sem código de certificado, com `presente = false` e
   `presente_em = null`;
 - preservação de inscrições existentes e permissão de código nulo após a
@@ -331,10 +355,14 @@ A suíte cobre:
   inscrição e `404` para evento não publicado ou ID inválido;
 - ação de inscrição recusando evento inválido, inexistente ou não publicado,
   gravando para evento publicado e tratando falhas de consulta e persistência;
+- ação de inscrição retornando erro no campo e-mail quando há duplicidade;
 - formulário público com campos obrigatórios, e-mail e instituição opcional;
 - leitura de eventos e inscrições;
-- unicidade de e-mail por evento sem diferenciar maiúsculas/minúsculas;
-- permissão do mesmo e-mail em eventos diferentes;
+- unicidade de e-mail por evento sem diferenciar maiúsculas/minúsculas, sem
+  gravar um segundo registro;
+- consulta de duplicidade por evento e permissão do mesmo e-mail em eventos
+  diferentes;
+- permissão de e-mails diferentes no mesmo evento;
 - unicidade global do código de certificado;
 - consistência entre `presente` e `presente_em`;
 - carga horária válida nos limites 1 e 200 e rejeição de 0/201.
@@ -343,8 +371,8 @@ A suíte cobre:
 
 - `eventos`: dados do evento, carga horária, publicação e responsável.
 - `inscricoes`: dados do participante, presença e código do certificado.
-  O e-mail é único por evento (comparação sem diferenciar maiúsculas). O código
-  do certificado é opcional até a RF06; inscrições novas são gravadas com
+  O e-mail é normalizado para minúsculas e único por evento. O código do
+  certificado é opcional até a RF06; inscrições novas são gravadas com
   `codigo_certificado = null`.
 
 A presença é registrada por evento, não por atividade/palestra. Essa é uma
@@ -378,9 +406,10 @@ decisão de escopo do MVP.
 - **Código de certificado opcional na inscrição:** a migration 0001 reconstrói a
   tabela `inscricoes` para remover o `NOT NULL` de `codigo_certificado`,
   preservando dados e índices. O código será gerado na RF06.
-- **Duplicidade tratada depois:** o banco mantém a unicidade de e-mail por
-  evento, mas a RF04 não implementa a validação e a mensagem específicas da
-  RF05.
+- **Duplicidade em duas camadas:** a aplicação consulta `evento_id` +
+  `lower(email)` antes de inserir e traduz conflitos de unicidade para
+  `InscricaoDuplicadaError`; o índice único do banco cobre a corrida e preserva a
+  garantia mesmo fora da Server Action.
 
 ## Configuração de produção (Vercel + Turso)
 
@@ -410,10 +439,9 @@ qualquer arquivo versionado. Use `.env.local` (ignorado) ou o painel da Vercel.
   runtime e não foram corrigidas com `--force` para evitar quebra/downgrade.
 - O deploy deve ser validado manualmente nos provedores; o repositório não
   contém credenciais nem automação de publicação.
-- Pendentes de implementação: validação específica de inscrições duplicadas
-  (RF05), geração de código de certificado (RF06), exclusão de eventos,
-  listagem de inscritos, presença, certificados PDF e consulta pública por
-  código.
+- Pendentes de implementação: geração de código de certificado (RF06), exclusão
+  de eventos, listagem de inscritos, presença, certificados PDF e consulta
+  pública por código.
 - A migration 0001 altera a nulabilidade de `codigo_certificado`; ela deve ser
   aplicada no banco de produção antes de usar a inscrição pública em ambiente
   remoto.

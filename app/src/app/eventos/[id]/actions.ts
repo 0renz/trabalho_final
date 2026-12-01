@@ -5,6 +5,8 @@ import { db } from "@/db/client";
 import { buscarEvento, type Evento } from "@/lib/eventos";
 import {
   criarInscricao as criarInscricaoNoBanco,
+  InscricaoDuplicadaError,
+  MENSAGEM_INSCRICAO_DUPLICADA,
   inscricaoSchema,
 } from "@/lib/inscricoes";
 import type { EstadoFormularioInscricao } from "./tipos";
@@ -62,7 +64,13 @@ export async function inscreverParticipante(
 
   try {
     await criarInscricaoNoBanco(db, evento.id, validacao.dados);
-  } catch {
+  } catch (erro) {
+    if (erro instanceof InscricaoDuplicadaError) {
+      return {
+        errosCampo: { email: [MENSAGEM_INSCRICAO_DUPLICADA] },
+      };
+    }
+
     return {
       erroGeral: "Não foi possível realizar a inscrição. Tente novamente.",
     };
