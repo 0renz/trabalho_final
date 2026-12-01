@@ -472,3 +472,32 @@ Também foram executados `npm run typecheck`, `npm run lint`, `npm test` e `npm 
 **Resultado:** RF03 concluído e validado. A aplicação agora disponibiliza uma listagem pública de eventos publicados, integrada ao mecanismo administrativo de publicação implementado na RF02.
 
 **Próxima etapa:** iniciar a RF04 — Inscrição de participantes.
+
+## Etapa 10 — Implementação da RF04: Inscrição de participantes
+
+**Objetivo:** implementar o fluxo público de inscrição de participantes em eventos acadêmicos publicados, permitindo que visitantes realizem inscrições sem necessidade de autenticação.
+
+**Implementação:** foi criada a página pública `/eventos/[id]`, responsável por apresentar os dados do evento selecionado e disponibilizar o formulário de inscrição. A listagem pública `/eventos` também foi modificada para incluir links para as páginas individuais dos eventos.
+
+A operação de inscrição foi implementada por meio de uma Server Action, que consulta novamente o evento no servidor antes de permitir a persistência. Dessa forma, somente eventos existentes e publicados aceitam inscrições. Após o envio bem-sucedido, a aplicação apresenta uma confirmação ao participante.
+
+**Decisões técnicas:**
+- Utilização de Server Components para a apresentação da página de detalhes.
+- Utilização de Server Actions para processar as inscrições.
+- Reconsulta do evento no servidor para verificar sua existência e situação de publicação, sem confiar exclusivamente nos dados enviados pelo cliente.
+- Persistência dos dados do participante associados ao evento correspondente.
+- Criação da migration `0001` para tornar o campo `codigo_certificado` nullable, permitindo registrar inscrições sem antecipar a implementação da geração de códigos de certificados, prevista para a RF06.
+- Preservação dos dados e índices existentes na alteração da estrutura do banco.
+- Manutenção da validação específica de inscrições duplicadas por e-mail fora do escopo desta etapa, deixando essa regra para a RF05.
+
+**Testes e validações:** ao final da implementação, o projeto contabilizou 103 testes automatizados, todos passando. Também foram executados `npm run typecheck`, `npm run lint` e `npm run build`, sem erros.
+
+Foi realizado um smoke test E2E com uma requisição POST real, utilizando ambiente local, para verificar o fluxo de inscrição e sua integração com a persistência dos dados.
+
+**Intervenções humanas:** não foram informadas intervenções humanas durante a implementação. O relatório indica que o diretório `registros/` permaneceu intacto durante a execução do agente.
+
+**Ambiente e entrega:** a migration foi preparada no projeto, sem execução de alterações no banco remoto Turso. Não foram realizados deploy, commit ou push.
+
+**Resultado:** RF04 concluído. A aplicação agora permite consultar os detalhes de eventos publicados e realizar inscrições públicas, com persistência no banco e confirmação ao participante.
+
+**Próxima etapa:** iniciar a RF05 — Validação de inscrições e prevenção de duplicidade de e-mail por evento.
