@@ -564,3 +564,17 @@ O smoke test, realizado com banco temporário, confirmou a geração de códigos
 **Resultado:** RF06 concluído. Cada nova inscrição válida passa a receber automaticamente um código único de certificado, persistido junto aos dados do participante.
 
 **Próxima etapa:** iniciar a RF08 — Listagem administrativa de participantes.
+
+## Etapa 12 — Implementação da RF08: Listagem administrativa de participantes
+
+A implementação da RF08 foi concluída, permitindo que o administrador autenticado consulte os participantes inscritos em cada evento.
+
+A funcionalidade foi implementada na rota /admin/eventos/[id]/inscricoes, com acesso protegido pela autenticação administrativa já existente. A página apresenta informações do evento, o total de inscritos e, para cada participante, nome, e-mail, instituição e data de inscrição. Quando a instituição não é informada, é exibida a indicação “Não informada”.
+
+A consulta foi implementada em src/lib/inscricoes.ts, filtrando as inscrições pelo identificador do evento e ordenando os resultados pela data de inscrição e pelo identificador, garantindo uma ordem consistente. Também foi adicionado, ao painel administrativo, um link para acessar os participantes de cada evento.
+
+A implementação manteve a funcionalidade como somente leitura: não foram realizadas alterações no banco de dados, nem adicionadas migrações. Dados relacionados à emissão de certificados e ao controle de presença não foram incluídos na listagem.
+
+Foram adicionados 17 testes automatizados, totalizando 138 testes aprovados em 16 arquivos. Também foram executados os procedimentos de verificação de tipos, lint e build. Por fim, foram realizados testes de integração com SQLite temporário, verificando autenticação, listagem de participantes, ordenação, separação entre eventos, estado vazio, tratamento de eventos inexistentes e compatibilidade com o fluxo público de inscrição.
+
+A implementação foi validada localmente. Não foram realizadas gravações no Turso, migrações remotas, deploy, commit ou push.
