@@ -142,6 +142,7 @@ describe("ações de eventos", () => {
       DADOS_NORMALIZADOS,
     );
     expect(revalidatePath).toHaveBeenCalledWith("/admin");
+    expect(revalidatePath).toHaveBeenCalledWith("/eventos");
   });
 
   it("retorna erros de campo e não grava evento inválido", async () => {
@@ -182,6 +183,7 @@ describe("ações de eventos", () => {
       },
     );
     expect(revalidatePath).toHaveBeenCalledWith("/admin");
+    expect(revalidatePath).toHaveBeenCalledWith("/eventos");
   });
 
   it("trata evento inexistente sem redirecionar", async () => {
@@ -253,6 +255,7 @@ describe("ações de eventos", () => {
       true,
     );
     expect(revalidatePath).toHaveBeenCalledWith("/admin");
+    expect(revalidatePath).toHaveBeenCalledWith("/eventos");
   });
 
   it("despublica evento e redireciona com mensagem de sucesso", async () => {
@@ -272,6 +275,7 @@ describe("ações de eventos", () => {
       false,
     );
     expect(revalidatePath).toHaveBeenCalledWith("/admin");
+    expect(revalidatePath).toHaveBeenCalledWith("/eventos");
   });
 
   it("trata evento inexistente ao alterar publicação", async () => {

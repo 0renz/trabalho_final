@@ -2,9 +2,10 @@
 
 MVP para centralizar inscrição, presença e certificados de eventos acadêmicos.
 
-**Status atual:** autenticação administrativa, criação/edição e
-publicação/despublicação de eventos implementadas. Inscrição pública, presença
-e certificados ainda serão implementados nas próximas etapas.
+**Status atual:** autenticação administrativa, criação/edição,
+publicação/despublicação e listagem pública de eventos implementadas. Página
+individual do evento, inscrição pública, presença e certificados ainda serão
+implementados nas próximas etapas.
 
 ## Stack
 
@@ -42,6 +43,7 @@ npm run dev
 Acesse:
 
 - aplicação: <http://localhost:3000>
+- eventos publicados: <http://localhost:3000/eventos>
 - login da coordenação: <http://localhost:3000/login>
 - área administrativa: <http://localhost:3000/admin>
 - health check do banco: <http://localhost:3000/api/health>
@@ -113,6 +115,7 @@ perfis individuais no MVP.
 | Rota | Método | Comportamento |
 | --- | --- | --- |
 | `/login` | GET | Página de login. Se a sessão já for válida, redireciona para `/admin`. |
+| `/eventos` | GET | Listagem pública dos eventos com `publicado = true`. Não exige sessão. |
 | `/api/auth/login` | POST | Autentica com o campo de formulário `senha`. Sucesso: `303` para `/admin`. Senha inválida ou corpo inválido: `303` para `/login?erro=1`. Falha de configuração: `303` para `/login?erro=2`. |
 | `/api/auth/logout` | POST | Encerra a sessão e responde com `303` para `/login`. Também remove o cookie quando a configuração de sessão está indisponível. |
 | `/admin` | GET | Área protegida com a lista de eventos. Sem sessão válida, redireciona para `/login`. |
@@ -206,6 +209,22 @@ A coordenação pode listar, criar, editar, publicar e despublicar eventos pela
   e as inscrições. A operação é idempotente.
 - Eventos criados ficam com `publicado = false` até a coordenação publicá-los.
 
+## Listagem pública de eventos (RF03)
+
+Visitantes podem consultar `/eventos` sem autenticação.
+
+- A página é um Server Component dinâmico (`dynamic = "force-dynamic"`) e usa
+  `listarEventosPublicados` em `src/lib/eventos.ts`.
+- A consulta retorna apenas eventos com `publicado = true`, ordenados por data
+  de início e, como desempate, por `id`.
+- Cada evento exibe nome, data de início, data de término, carga horária, local
+  e responsável.
+- Sem eventos publicados, a página informa "Não há eventos disponíveis no
+  momento." sem tratar a ausência como erro.
+- A página pública não expõe links administrativos. O acesso a `/eventos` está
+  na home e no layout protegido de `/admin`.
+- Criar, editar, publicar e despublicar eventos revalidam `/admin` e `/eventos`.
+
 ## Scripts
 
 | Comando | Função |
@@ -269,6 +288,12 @@ A suíte cobre:
 - preservação de `id`, criação, publicação e inscrições ao editar;
 - publicação e despublicação preservando os demais dados e inscrições;
 - idempotência de publicações e despublicações repetidas;
+- listagem pública retornando apenas eventos publicados, preservando os dados,
+  ordenando por data de início e tratando a ausência de eventos;
+- integração do RF02: publicar inclui o evento e despublicar o remove da
+  listagem pública;
+- página pública acessível sem autenticação, exibindo eventos publicados e sem
+  links administrativos;
 - ações de criação, edição e publicação exigindo sessão, tratamento de evento
   inexistente e falhas de persistência;
 - leitura de eventos e inscrições;
@@ -300,12 +325,16 @@ decisão de escopo do MVP.
 - **Proxy + validação na página e nas ações:** o proxy protege `/admin` antes da
   renderização; layout, páginas e Server Actions repetem a checagem no servidor.
 - **Escrita de eventos com Server Actions:** validação Zod no servidor,
-  persistência via Drizzle em `src/lib/eventos.ts` e revalidação de `/admin`.
+  persistência via Drizzle em `src/lib/eventos.ts` e revalidação de `/admin` e
+  `/eventos`.
 - **Edição sem efeitos colaterais:** a atualização não altera `id`, `criadoEm`,
   `publicado` nem as inscrições do evento.
 - **Publicação como atualização pontual:** `definirPublicacaoEvento` altera
   apenas `publicado`; publicar e despublicar são idempotentes e revalidam
-  `/admin`.
+  `/admin` e `/eventos`.
+- **Listagem pública dinâmica:** `/eventos` usa `force-dynamic` e consulta
+  apenas eventos publicados, evitando cache estático de uma lista que muda com
+  as ações administrativas.
 
 ## Configuração de produção (Vercel + Turso)
 
@@ -335,7 +364,7 @@ qualquer arquivo versionado. Use `.env.local` (ignorado) ou o painel da Vercel.
   runtime e não foram corrigidas com `--force` para evitar quebra/downgrade.
 - O deploy deve ser validado manualmente nos provedores; o repositório não
   contém credenciais nem automação de publicação.
-- Pendentes de implementação: listagem e página pública de eventos, exclusão de
+- Pendentes de implementação: página pública individual de evento, exclusão de
   eventos, inscrição pública, listagem de inscritos, presença, certificados PDF
   e consulta pública por código.
 - A autenticação ainda não possui rate limiting, contas individuais, auditoria

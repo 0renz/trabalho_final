@@ -32,6 +32,12 @@ export default async function AdminLayout({
               Eventos
             </Link>
             <Link
+              href="/eventos"
+              className="text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline"
+            >
+              Ver página pública
+            </Link>
+            <Link
               href="/admin/eventos/novo"
               className="rounded-lg bg-slate-900 px-3 py-2 font-semibold text-white transition hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2"
             >

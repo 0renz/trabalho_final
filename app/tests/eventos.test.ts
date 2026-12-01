@@ -15,6 +15,7 @@ import {
   definirPublicacaoEvento,
   eventoSchema,
   listarEventos,
+  listarEventosPublicados,
 } from "../src/lib/eventos";
 
 function criarBanco(caminho: string) {
@@ -355,5 +356,84 @@ describe("publicação de eventos", () => {
     await expect(
       definirPublicacaoEvento(banco.db, 999999, false),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("listagem pública de eventos", () => {
+  it("lista apenas eventos publicados preservando os dados cadastrados", async () => {
+    const publicado = await criarEvento(banco.db, DADOS_VALIDOS);
+    await definirPublicacaoEvento(banco.db, publicado.id, true);
+
+    await criarEvento(banco.db, {
+      ...DADOS_VALIDOS,
+      nome: "Evento ainda não publicado",
+      dataInicio: "2026-11-20",
+      dataFim: "2026-11-21",
+    });
+
+    const eventos = await listarEventosPublicados(banco.db);
+
+    expect(eventos).toHaveLength(1);
+    expect(eventos[0]).toEqual({ ...publicado, publicado: true });
+  });
+
+  it("retorna lista vazia quando não há eventos publicados", async () => {
+    await criarEvento(banco.db, DADOS_VALIDOS);
+
+    expect(await listarEventosPublicados(banco.db)).toEqual([]);
+  });
+
+  it("ordena eventos publicados por data de início", async () => {
+    const segundo = await criarEvento(banco.db, {
+      ...DADOS_VALIDOS,
+      nome: "Segundo evento",
+      dataInicio: "2026-11-25",
+      dataFim: "2026-11-26",
+    });
+    const primeiro = await criarEvento(banco.db, {
+      ...DADOS_VALIDOS,
+      nome: "Primeiro evento",
+      dataInicio: "2026-11-20",
+      dataFim: "2026-11-21",
+    });
+    const terceiro = await criarEvento(banco.db, {
+      ...DADOS_VALIDOS,
+      nome: "Terceiro evento",
+      dataInicio: "2026-11-30",
+      dataFim: "2026-12-01",
+    });
+    const naoPublicado = await criarEvento(banco.db, {
+      ...DADOS_VALIDOS,
+      nome: "Evento não publicado",
+      dataInicio: "2026-11-18",
+      dataFim: "2026-11-19",
+    });
+
+    for (const evento of [segundo, primeiro, terceiro]) {
+      await definirPublicacaoEvento(banco.db, evento.id, true);
+    }
+
+    const eventos = await listarEventosPublicados(banco.db);
+
+    expect(eventos.map((evento) => evento.id)).toEqual([
+      primeiro.id,
+      segundo.id,
+      terceiro.id,
+    ]);
+    expect(eventos.some((evento) => evento.id === naoPublicado.id)).toBe(false);
+  });
+
+  it("reflete a publicação e a despublicação do RF02", async () => {
+    const evento = await criarEvento(banco.db, DADOS_VALIDOS);
+
+    expect(await listarEventosPublicados(banco.db)).toEqual([]);
+
+    await definirPublicacaoEvento(banco.db, evento.id, true);
+    expect(await listarEventosPublicados(banco.db)).toEqual([
+      { ...evento, publicado: true },
+    ]);
+
+    await definirPublicacaoEvento(banco.db, evento.id, false);
+    expect(await listarEventosPublicados(banco.db)).toEqual([]);
   });
 });

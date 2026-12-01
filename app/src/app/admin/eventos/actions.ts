@@ -40,6 +40,11 @@ function validarEvento(formData: FormData) {
   return { sucesso: true as const, dados: resultado.data };
 }
 
+function revalidarListagensDeEventos() {
+  revalidatePath("/admin");
+  revalidatePath("/eventos");
+}
+
 export async function criarEvento(
   _estadoAnterior: EstadoFormularioEvento,
   formData: FormData,
@@ -57,7 +62,7 @@ export async function criarEvento(
     return { erroGeral: "Não foi possível salvar o evento. Tente novamente." };
   }
 
-  revalidatePath("/admin");
+  revalidarListagensDeEventos();
   redirect("/admin?sucesso=criado");
 }
 
@@ -89,7 +94,7 @@ export async function atualizarEvento(
     return { erroGeral: "Não foi possível salvar o evento. Tente novamente." };
   }
 
-  revalidatePath("/admin");
+  revalidarListagensDeEventos();
   redirect("/admin?sucesso=editado");
 }
 
@@ -115,7 +120,7 @@ async function alterarPublicacaoEvento(
     redirect("/admin?erro=evento-nao-encontrado");
   }
 
-  revalidatePath("/admin");
+  revalidarListagensDeEventos();
   redirect(
     publicado ? "/admin?sucesso=publicado" : "/admin?sucesso=despublicado",
   );

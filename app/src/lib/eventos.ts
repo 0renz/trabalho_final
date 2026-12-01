@@ -88,6 +88,16 @@ export async function listarEventos(banco: Banco): Promise<Evento[]> {
   return banco.select().from(eventos).orderBy(asc(eventos.dataInicio));
 }
 
+export async function listarEventosPublicados(
+  banco: Banco,
+): Promise<Evento[]> {
+  return banco
+    .select()
+    .from(eventos)
+    .where(eq(eventos.publicado, true))
+    .orderBy(asc(eventos.dataInicio), asc(eventos.id));
+}
+
 export async function buscarEvento(
   banco: Banco,
   id: number,
