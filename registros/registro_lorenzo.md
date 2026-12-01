@@ -473,7 +473,7 @@ Também foram executados `npm run typecheck`, `npm run lint`, `npm test` e `npm 
 
 **Próxima etapa:** iniciar a RF04 — Inscrição de participantes.
 
-## Etapa 10 — Implementação da RF04: Inscrição de participantes
+## Etapa 9 — Implementação da RF04: Inscrição de participantes
 
 **Objetivo:** implementar o fluxo público de inscrição de participantes em eventos acadêmicos publicados, permitindo que visitantes realizem inscrições sem necessidade de autenticação.
 
@@ -501,3 +501,32 @@ Foi realizado um smoke test E2E com uma requisição POST real, utilizando ambie
 **Resultado:** RF04 concluído. A aplicação agora permite consultar os detalhes de eventos publicados e realizar inscrições públicas, com persistência no banco e confirmação ao participante.
 
 **Próxima etapa:** iniciar a RF05 — Validação de inscrições e prevenção de duplicidade de e-mail por evento.
+
+## Etapa 10 — Implementação da RF05: Validação de inscrições e prevenção de duplicidade
+
+**Objetivo:** aprimorar o fluxo de inscrições implementado na RF04, adicionando validações dos dados e impedindo que um participante realize mais de uma inscrição no mesmo evento utilizando o mesmo endereço de e-mail.
+
+**Implementação:** foram modificados `src/lib/inscricoes.ts` e `src/app/eventos/[id]/actions.ts`.
+
+A lógica de domínio passou a normalizar os endereços de e-mail com `trim().toLowerCase()` antes da validação, consulta e persistência. Também foram adicionados limites de comprimento para os campos de nome, e-mail e instituição.
+
+Foi implementada a verificação de inscrições existentes considerando o identificador do evento e o e-mail normalizado. Quando uma duplicidade é identificada, a aplicação retorna uma mensagem específica no campo de e-mail, informando que já existe uma inscrição com aquele endereço para o evento.
+
+**Decisões técnicas:**
+- Reutilização do índice único existente no banco, baseado na combinação entre `evento_id` e `lower(email)`.
+- Ausência de necessidade de uma nova migration, pois a restrição de unicidade já estava presente no schema e nas migrations anteriores.
+- Verificação prévia de duplicidade na aplicação.
+- Tratamento de conflitos de unicidade durante a inserção, protegendo o fluxo contra condições de corrida entre requisições simultâneas.
+- Preservação do comportamento da RF04 para inscrições válidas e eventos publicados.
+
+**Testes e validações:** o projeto passou a contabilizar 111 testes automatizados, todos aprovados. Também foram executados `npm run typecheck`, `npm run lint` e `npm run build`, sem erros.
+
+O smoke test local confirmou que a primeira inscrição foi realizada com sucesso, retornando HTTP 303, enquanto uma segunda tentativa com o mesmo e-mail para o mesmo evento foi bloqueada.
+
+**Intervenções humanas:** não foram informadas intervenções humanas durante a implementação.
+
+**Ambiente e entrega:** a implementação foi validada localmente. Não houve escritas no banco remoto Turso, deploy, commit ou push. Nenhuma alteração foi realizada no diretório `registros/`.
+
+**Resultado:** RF05 concluído. O fluxo de inscrições agora valida os dados recebidos e impede inscrições duplicadas por e-mail dentro do mesmo evento, permitindo que o mesmo endereço seja utilizado em eventos diferentes.
+
+**Próxima etapa:** iniciar a RF06 — Geração de código único de certificado.
