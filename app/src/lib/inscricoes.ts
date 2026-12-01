@@ -3,8 +3,11 @@ import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import { z } from "zod";
 import type * as schema from "@/db/schema";
 import { inscricoes } from "@/db/schema";
+import { gerarCodigoCertificado } from "./codigos-certificado";
 
 type Banco = LibSQLDatabase<typeof schema>;
+
+export const MAX_TENTATIVAS_CODIGO_CERTIFICADO = 5;
 
 export const LIMITE_NOME_INSCRICAO = 150;
 export const LIMITE_EMAIL_INSCRICAO = 254;
@@ -17,6 +20,13 @@ export class InscricaoDuplicadaError extends Error {
   constructor() {
     super(MENSAGEM_INSCRICAO_DUPLICADA);
     this.name = "InscricaoDuplicadaError";
+  }
+}
+
+export class CodigoCertificadoIndisponivelError extends Error {
+  constructor() {
+    super("Não foi possível gerar um código de certificado único.");
+    this.name = "CodigoCertificadoIndisponivelError";
   }
 }
 
@@ -84,22 +94,76 @@ function obterCodigo(erro: Error, chave: "code" | "extendedCode") {
   return typeof valor === "string" ? valor : undefined;
 }
 
-function ehConflitoInscricaoDuplicada(erro: unknown): boolean {
-  if (!(erro instanceof Error)) {
+function obterCadeiaDeErros(erro: unknown): Error[] {
+  const cadeia: Error[] = [];
+  const vistos = new Set<Error>();
+  let atual: unknown = erro;
+
+  while (atual instanceof Error && !vistos.has(atual)) {
+    vistos.add(atual);
+    cadeia.push(atual);
+    atual = (atual as Error & { cause?: unknown }).cause;
+  }
+
+  return cadeia;
+}
+
+function ehErroDeBanco(erro: Error): boolean {
+  const codigo = obterCodigo(erro, "code");
+  const codigoEstendido = obterCodigo(erro, "extendedCode");
+
+  return (
+    Boolean(codigo) ||
+    Boolean(codigoEstendido) ||
+    erro.message.toLowerCase().includes("unique constraint failed")
+  );
+}
+
+function obterErroDeBanco(erro: unknown): Error | undefined {
+  return obterCadeiaDeErros(erro).find(ehErroDeBanco);
+}
+
+function ehConflitoUnicidade(erro: unknown): boolean {
+  const erroDeBanco = obterErroDeBanco(erro);
+
+  if (!erroDeBanco) {
     return false;
   }
 
-  const codigo = obterCodigo(erro, "code");
-  const codigoEstendido = obterCodigo(erro, "extendedCode");
-  const mensagem = erro.message.toLowerCase();
+  const codigo = obterCodigo(erroDeBanco, "code");
+  const codigoEstendido = obterCodigo(erroDeBanco, "extendedCode");
+  const mensagem = erroDeBanco.message.toLowerCase();
 
   return (
     codigo === "SQLITE_CONSTRAINT_UNIQUE" ||
     codigoEstendido === "SQLITE_CONSTRAINT_UNIQUE" ||
-    (mensagem.includes("unique constraint failed") &&
-      (mensagem.includes("ux_inscricoes_evento_email") ||
-        (mensagem.includes("inscricoes.evento_id") &&
-          mensagem.includes("lower(email)"))))
+    mensagem.includes("unique constraint failed")
+  );
+}
+
+function ehConflitoInscricaoDuplicada(erro: unknown): boolean {
+  const erroDeBanco = obterErroDeBanco(erro);
+
+  if (!erroDeBanco || !ehConflitoUnicidade(erro)) {
+    return false;
+  }
+
+  const mensagem = erroDeBanco.message.toLowerCase();
+
+  return (
+    mensagem.includes("ux_inscricoes_evento_email") ||
+    (mensagem.includes("inscricoes.evento_id") &&
+      mensagem.includes("lower(email)"))
+  );
+}
+
+function ehConflitoCodigoCertificado(erro: unknown): boolean {
+  const erroDeBanco = obterErroDeBanco(erro);
+
+  return Boolean(
+    erroDeBanco &&
+      ehConflitoUnicidade(erro) &&
+      erroDeBanco.message.toLowerCase().includes("codigo_certificado"),
   );
 }
 
@@ -133,23 +197,38 @@ export async function criarInscricao(
     throw new InscricaoDuplicadaError();
   }
 
-  try {
-    const [inscricao] = await banco
-      .insert(inscricoes)
-      .values({
-        eventoId,
-        nome: dados.nome,
-        email,
-        instituicao: dados.instituicao,
-      })
-      .returning();
+  for (
+    let tentativa = 0;
+    tentativa < MAX_TENTATIVAS_CODIGO_CERTIFICADO;
+    tentativa += 1
+  ) {
+    const codigoCertificado = gerarCodigoCertificado();
 
-    return inscricao;
-  } catch (erro) {
-    if (ehConflitoInscricaoDuplicada(erro)) {
-      throw new InscricaoDuplicadaError();
+    try {
+      const [inscricao] = await banco
+        .insert(inscricoes)
+        .values({
+          eventoId,
+          nome: dados.nome,
+          email,
+          instituicao: dados.instituicao,
+          codigoCertificado,
+        })
+        .returning();
+
+      return inscricao;
+    } catch (erro) {
+      if (ehConflitoInscricaoDuplicada(erro)) {
+        throw new InscricaoDuplicadaError();
+      }
+
+      if (ehConflitoCodigoCertificado(erro)) {
+        continue;
+      }
+
+      throw erro;
     }
-
-    throw erro;
   }
+
+  throw new CodigoCertificadoIndisponivelError();
 }

@@ -8,6 +8,7 @@ import { drizzle } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as schema from "../src/db/schema";
+import { PADRAO_CODIGO_CERTIFICADO } from "../src/lib/codigos-certificado";
 import {
   criarInscricao,
   InscricaoDuplicadaError,
@@ -199,7 +200,7 @@ describe("validação de inscrições", () => {
 });
 
 describe("persistência de inscrições", () => {
-  it("cria inscrição publicada sem código de certificado", async () => {
+  it("cria inscrição publicada com código de certificado", async () => {
     const evento = await criarEvento();
 
     const inscricao = await criarInscricao(banco.db, evento.id, DADOS_VALIDOS);
@@ -209,8 +210,8 @@ describe("persistência de inscrições", () => {
       ...DADOS_VALIDOS,
       presente: false,
       presenteEm: null,
-      codigoCertificado: null,
     });
+    expect(inscricao.codigoCertificado).toMatch(PADRAO_CODIGO_CERTIFICADO);
     expect(inscricao.id).toBeGreaterThan(0);
     expect(inscricao.criadoEm).toBeTruthy();
 
@@ -220,6 +221,37 @@ describe("persistência de inscrições", () => {
       .where(eq(schema.inscricoes.id, inscricao.id));
 
     expect(relida).toEqual(inscricao);
+  });
+
+  it("gera códigos diferentes e associa cada código à inscrição correta", async () => {
+    const evento = await criarEvento();
+
+    const primeira = await criarInscricao(banco.db, evento.id, DADOS_VALIDOS);
+    const segunda = await criarInscricao(banco.db, evento.id, {
+      ...DADOS_VALIDOS,
+      email: "bia@example.com",
+    });
+
+    const codigoPrimeira = primeira.codigoCertificado;
+
+    if (!codigoPrimeira) {
+      throw new Error("A primeira inscrição deveria ter código.");
+    }
+
+    expect(codigoPrimeira).toMatch(PADRAO_CODIGO_CERTIFICADO);
+    expect(segunda.codigoCertificado).toMatch(PADRAO_CODIGO_CERTIFICADO);
+    expect(segunda.codigoCertificado).not.toBe(codigoPrimeira);
+
+    const [porCodigo] = await banco.db
+      .select()
+      .from(schema.inscricoes)
+      .where(eq(schema.inscricoes.codigoCertificado, codigoPrimeira));
+
+    expect(porCodigo).toMatchObject({
+      id: primeira.id,
+      email: primeira.email,
+      nome: primeira.nome,
+    });
   });
 
   it("grava o e-mail normalizado", async () => {
@@ -345,8 +377,16 @@ describe("persistência de inscrições", () => {
     const primeiroEvento = await criarEvento("Primeiro evento");
     const segundoEvento = await criarEvento("Segundo evento");
 
-    await criarInscricao(banco.db, primeiroEvento.id, DADOS_VALIDOS);
-    await criarInscricao(banco.db, segundoEvento.id, DADOS_VALIDOS);
+    const primeira = await criarInscricao(
+      banco.db,
+      primeiroEvento.id,
+      DADOS_VALIDOS,
+    );
+    const segunda = await criarInscricao(
+      banco.db,
+      segundoEvento.id,
+      DADOS_VALIDOS,
+    );
 
     const registros = await banco.db
       .select()
@@ -354,5 +394,8 @@ describe("persistência de inscrições", () => {
       .where(eq(schema.inscricoes.email, DADOS_VALIDOS.email));
 
     expect(registros).toHaveLength(2);
+    expect(primeira.codigoCertificado).toMatch(PADRAO_CODIGO_CERTIFICADO);
+    expect(segunda.codigoCertificado).toMatch(PADRAO_CODIGO_CERTIFICADO);
+    expect(segunda.codigoCertificado).not.toBe(primeira.codigoCertificado);
   });
 });

@@ -107,7 +107,34 @@ describe("schema do banco", () => {
         email: "fabio@example.com",
         codigoCertificado: "codigo-repetido",
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/codigo_certificado/);
+  });
+
+  it("permite múltiplas inscrições históricas sem código", async () => {
+    const evento = await criarEvento("Evento histórico");
+
+    await banco.db.insert(schema.inscricoes).values([
+      {
+        eventoId: evento.id,
+        nome: "Ana Souza",
+        email: "ana@example.com",
+      },
+      {
+        eventoId: evento.id,
+        nome: "Bia Lima",
+        email: "bia@example.com",
+      },
+    ]);
+
+    const registros = await banco.db
+      .select()
+      .from(schema.inscricoes)
+      .where(eq(schema.inscricoes.eventoId, evento.id));
+
+    expect(registros).toHaveLength(2);
+    expect(
+      registros.every((registro) => registro.codigoCertificado === null),
+    ).toBe(true);
   });
 
   it("permite o mesmo e-mail em eventos diferentes", async () => {

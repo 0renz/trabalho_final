@@ -3,9 +3,9 @@
 MVP para centralizar inscrição, presença e certificados de eventos acadêmicos.
 
 **Status atual:** autenticação administrativa, criação/edição,
-publicação/despublicação, listagem pública e inscrição pública com validação de
-duplicidade implementadas. Presença e certificados ainda serão implementados nas
-próximas etapas.
+publicação/despublicação, listagem pública, inscrição pública com validação de
+duplicidade e geração de código de certificado implementadas. Presença e emissão
+de certificados ainda serão implementados nas próximas etapas.
 
 ## Stack
 
@@ -244,8 +244,8 @@ inscrever sem autenticação.
   Não há confiança em dados do cliente para autorizar a inscrição.
 - Após gravar, a ação redireciona para `/eventos/[id]?inscricao=sucesso` e a
   página exibe uma confirmação.
-- A inscrição é criada com `presente = false`, `presente_em = null` e
-  `codigo_certificado = null`. A geração do código fica para a RF06.
+- A inscrição é criada com `presente = false`, `presente_em = null` e um
+  `codigo_certificado` gerado no servidor pela RF06.
 - O índice único de e-mail por evento permanece ativo; a validação específica de
   duplicidade é descrita na seção da RF05.
 
@@ -272,6 +272,39 @@ mesmo evento.
   estrutural na interface.
 - O índice único `ux_inscricoes_evento_email`, já existente, permanece como
   garantia no banco. Nenhuma migration nova foi necessária.
+
+## Geração de código de certificado (RF06)
+
+Toda nova inscrição válida recebe um código de certificado no mesmo `INSERT`
+que persiste os dados do participante.
+
+- O formato é `CERT-` seguido de 32 caracteres hexadecimais maiúsculos, por
+  exemplo `CERT-4F2A9C0D8E1B7A6C5D4E3F2A1B0C9D8E`.
+- A geração usa `randomBytes` de `node:crypto` com 16 bytes, totalizando 128
+  bits de aleatoriedade criptograficamente segura.
+- O alfabeto hexadecimal não usa `I`, `O`, `L` ou `U`, reduzindo ambiguidade.
+- O código não contém nome, e-mail, ID, timestamp ou qualquer dado pessoal e não
+  segue sequência previsível.
+- A geração ocorre exclusivamente no servidor. O formulário e a Server Action só
+  enviam nome, e-mail e instituição; um campo `codigoCertificado` enviado pelo
+  cliente é ignorado.
+- O índice único global `inscricoes_codigo_certificado_unique` já existia nas
+  migrations `0000` e `0001` e permanece como garantia final contra colisões.
+  Nenhuma migration nova foi necessária.
+- `criarInscricao` tenta até cinco códigos diferentes quando o banco rejeita uma
+  colisão. Se o limite for atingido, lança
+  `CodigoCertificadoIndisponivelError`, a Server Action retorna erro genérico e
+  nenhum registro parcial é criado.
+- A verificação de duplicidade de e-mail da RF05 continua antes da inserção e o
+  conflito de e-mail continua sendo traduzido para `InscricaoDuplicadaError`.
+- O código é gravado mesmo sem presença registrada; elegibilidade e emissão do
+  certificado pertencem às RF09/RF10/RF11.
+- O `local.db` inspecionado possui 0 inscrições e 0 registros sem código.
+  Registros históricos com `codigo_certificado = NULL` são preservados e não são
+  alterados automaticamente. Se existirem em produção, um preenchimento
+  autorizado e idempotente deve gerar códigos apenas para esses registros,
+  reutilizando o gerador e tratando colisões; nenhuma operação remota foi
+  executada nesta etapa.
 
 ## Scripts
 
@@ -347,15 +380,23 @@ A suíte cobre:
 - validação de inscrições obrigatórias, normalização de textos, instituição
   opcional e rejeição de e-mail inválido;
 - normalização de e-mail para minúsculas e limites de nome, e-mail e instituição;
-- criação de inscrição sem código de certificado, com `presente = false` e
+- geração de código não vazio, com formato `CERT-` + 32 hexadecimais, códigos
+  sucessivos diferentes e ausência de dados pessoais ou caracteres ambíguos;
+- uso de `randomBytes` de `node:crypto` como fonte segura de aleatoriedade;
+- criação de inscrição com código de certificado, `presente = false` e
   `presente_em = null`;
-- preservação de inscrições existentes e permissão de código nulo após a
-  migration 0001;
+- associação de cada código à inscrição correta, com códigos distintos entre
+  inscrições e entre eventos;
+- colisão de código com nova tentativa, esgotamento controlado e ausência de
+  registros parciais;
+- preservação de inscrições existentes, permissão de código nulo após a
+  migration 0001 e múltiplas inscrições históricas sem código;
 - página individual exibindo dados do evento e formulário, confirmação de
   inscrição e `404` para evento não publicado ou ID inválido;
 - ação de inscrição recusando evento inválido, inexistente ou não publicado,
   gravando para evento publicado e tratando falhas de consulta e persistência;
 - ação de inscrição retornando erro no campo e-mail quando há duplicidade;
+- ação de inscrição ignorando código de certificado enviado pelo cliente;
 - formulário público com campos obrigatórios, e-mail e instituição opcional;
 - leitura de eventos e inscrições;
 - unicidade de e-mail por evento sem diferenciar maiúsculas/minúsculas, sem
@@ -371,9 +412,9 @@ A suíte cobre:
 
 - `eventos`: dados do evento, carga horária, publicação e responsável.
 - `inscricoes`: dados do participante, presença e código do certificado.
-  O e-mail é normalizado para minúsculas e único por evento. O código do
-  certificado é opcional até a RF06; inscrições novas são gravadas com
-  `codigo_certificado = null`.
+  O e-mail é normalizado para minúsculas e único por evento. Cada nova inscrição
+  recebe um código único gerado no servidor; inscrições históricas podem
+  permanecer com `codigo_certificado = null`.
 
 A presença é registrada por evento, não por atividade/palestra. Essa é uma
 decisão de escopo do MVP.
@@ -403,9 +444,11 @@ decisão de escopo do MVP.
   as ações administrativas.
 - **Inscrição sem login:** a página individual e a Server Action não leem
   cookies. A ação reconsulta o evento e só grava se ele estiver publicado.
-- **Código de certificado opcional na inscrição:** a migration 0001 reconstrói a
-  tabela `inscricoes` para remover o `NOT NULL` de `codigo_certificado`,
-  preservando dados e índices. O código será gerado na RF06.
+- **Código de certificado gerado na inscrição:** a migration 0001 tornou o campo
+  nullable para preservar inscrições históricas. A RF06 gera `CERT-` + 32
+  hexadecimais com `randomBytes` no servidor, tenta novamente em colisões e usa o
+  índice único global como garantia final. Registros antigos sem código não são
+  alterados.
 - **Duplicidade em duas camadas:** a aplicação consulta `evento_id` +
   `lower(email)` antes de inserir e traduz conflitos de unicidade para
   `InscricaoDuplicadaError`; o índice único do banco cobre a corrida e preserva a
@@ -417,8 +460,8 @@ Plano principal: Vercel com Root Directory `app/` e Turso como banco.
 
 1. Crie o banco no Turso e gere um token de acesso.
 2. Configure no projeto da Vercel as variáveis `DATABASE_URL`,
-   `DATABASE_AUTH_TOKEN`, `ADMIN_PASSWORD` e `SESSION_SECRET`. Quando a geração
-   de certificados for implementada, configure também `APP_URL` com a URL
+   `DATABASE_AUTH_TOKEN`, `ADMIN_PASSWORD` e `SESSION_SECRET`. Quando os links
+   de certificados forem implementados, configure também `APP_URL` com a URL
    pública. Use valores reais somente no painel do provedor, nunca no
    repositório.
 3. Aplique as migrations no banco de produção com `npm run db:migrate` a partir
@@ -439,9 +482,11 @@ qualquer arquivo versionado. Use `.env.local` (ignorado) ou o painel da Vercel.
   runtime e não foram corrigidas com `--force` para evitar quebra/downgrade.
 - O deploy deve ser validado manualmente nos provedores; o repositório não
   contém credenciais nem automação de publicação.
-- Pendentes de implementação: geração de código de certificado (RF06), exclusão
-  de eventos, listagem de inscritos, presença, certificados PDF e consulta
-  pública por código.
+- Pendentes de implementação: exclusão de eventos, listagem de inscritos,
+  presença, certificados PDF e consulta pública por código.
+- Inscrições históricas com `codigo_certificado = NULL` não são preenchidas
+  automaticamente. Se existirem em produção, um backfill autorizado e idempotente
+  deve ser executado antes de exigir código em todas as consultas públicas.
 - A migration 0001 altera a nulabilidade de `codigo_certificado`; ela deve ser
   aplicada no banco de produção antes de usar a inscrição pública em ambiente
   remoto.

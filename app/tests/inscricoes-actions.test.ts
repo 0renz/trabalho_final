@@ -5,6 +5,7 @@ import {
   type Evento,
 } from "../src/lib/eventos";
 import {
+  CodigoCertificadoIndisponivelError,
   criarInscricao as criarInscricaoNoBanco,
   InscricaoDuplicadaError,
   MENSAGEM_INSCRICAO_DUPLICADA,
@@ -64,6 +65,8 @@ const DADOS_NORMALIZADOS = {
   email: "ana@example.com",
   instituicao: "IFSul",
 };
+
+const CODIGO_CERTIFICADO = `CERT-${"A".repeat(32)}`;
 
 function criarFormData(
   alteracoes: Record<string, string | undefined> = {},
@@ -148,7 +151,7 @@ describe("ação de inscrição pública", () => {
       instituicao: DADOS_NORMALIZADOS.instituicao,
       presente: false,
       presenteEm: null,
-      codigoCertificado: null,
+      codigoCertificado: CODIGO_CERTIFICADO,
       criadoEm: "2026-11-30T00:00:00.000Z",
     });
 
@@ -175,6 +178,35 @@ describe("ação de inscrição pública", () => {
     );
   });
 
+  it("ignora código de certificado enviado pelo cliente", async () => {
+    vi.mocked(buscarEventoNoBanco).mockResolvedValue(EVENTO_PUBLICADO);
+    vi.mocked(criarInscricaoNoBanco).mockResolvedValue({
+      id: 10,
+      eventoId: EVENTO_PUBLICADO.id,
+      nome: DADOS_NORMALIZADOS.nome,
+      email: DADOS_NORMALIZADOS.email,
+      instituicao: DADOS_NORMALIZADOS.instituicao,
+      presente: false,
+      presenteEm: null,
+      codigoCertificado: CODIGO_CERTIFICADO,
+      criadoEm: "2026-11-30T00:00:00.000Z",
+    });
+
+    await expect(
+      inscreverParticipante(
+        1,
+        {},
+        criarFormData({ codigoCertificado: "CODIGO-DO-CLIENTE" }),
+      ),
+    ).rejects.toThrow("redirecionado:/eventos/1?inscricao=sucesso");
+
+    expect(criarInscricaoNoBanco).toHaveBeenCalledWith(
+      expect.anything(),
+      1,
+      DADOS_NORMALIZADOS,
+    );
+  });
+
   it("normaliza instituição vazia para nulo", async () => {
     vi.mocked(buscarEventoNoBanco).mockResolvedValue(EVENTO_PUBLICADO);
     vi.mocked(criarInscricaoNoBanco).mockResolvedValue({
@@ -185,7 +217,7 @@ describe("ação de inscrição pública", () => {
       instituicao: null,
       presente: false,
       presenteEm: null,
-      codigoCertificado: null,
+      codigoCertificado: CODIGO_CERTIFICADO,
       criadoEm: "2026-11-30T00:00:00.000Z",
     });
 
@@ -221,6 +253,20 @@ describe("ação de inscrição pública", () => {
 
     expect(resultado).toEqual({
       errosCampo: { email: [MENSAGEM_INSCRICAO_DUPLICADA] },
+    });
+    expect(estado.redirecionar).not.toHaveBeenCalled();
+  });
+
+  it("retorna erro geral quando não consegue gerar código único", async () => {
+    vi.mocked(buscarEventoNoBanco).mockResolvedValue(EVENTO_PUBLICADO);
+    vi.mocked(criarInscricaoNoBanco).mockRejectedValue(
+      new CodigoCertificadoIndisponivelError(),
+    );
+
+    const resultado = await inscreverParticipante(1, {}, criarFormData());
+
+    expect(resultado).toEqual({
+      erroGeral: "Não foi possível realizar a inscrição. Tente novamente.",
     });
     expect(estado.redirecionar).not.toHaveBeenCalled();
   });
