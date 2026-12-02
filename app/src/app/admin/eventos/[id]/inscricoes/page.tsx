@@ -5,6 +5,8 @@ import { db } from "@/db/client";
 import { exigirSessaoAdminOuRedirecionar } from "@/lib/admin";
 import { buscarEvento } from "@/lib/eventos";
 import { listarInscricoesPorEvento } from "@/lib/inscricoes";
+import { BotaoAcaoEvento } from "../../botao-acao-evento";
+import { marcarPresenca, removerPresenca } from "./actions";
 
 export const metadata: Metadata = {
   title: "Participantes do evento — Semana Acadêmica",
@@ -14,6 +16,7 @@ export const dynamic = "force-dynamic";
 
 type Props = {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 function formatarData(data: string | null): string {
@@ -41,7 +44,7 @@ function formatarPeriodo(dataInicio: string, dataFim: string | null): string {
   return `${formatarData(dataInicio)} a ${formatarData(dataFim)}`;
 }
 
-function formatarDataInscricao(data: string): string {
+function formatarDataHora(data: string): string {
   const valor = new Date(data);
 
   if (Number.isNaN(valor.getTime())) {
@@ -63,10 +66,38 @@ function formatarQuantidade(total: number): string {
   return `${total} ${total === 1 ? "participante inscrito" : "participantes inscritos"}`;
 }
 
-export default async function ParticipantesDoEventoPage({ params }: Props) {
+function obterMensagemSucesso(
+  presenca: string | string[] | undefined,
+): string | null {
+  return presenca === "atualizada"
+    ? "Presença atualizada com sucesso."
+    : null;
+}
+
+function obterMensagemErro(erro: string | string[] | undefined): string | null {
+  if (typeof erro !== "string") {
+    return null;
+  }
+
+  switch (erro) {
+    case "presenca":
+      return "Não foi possível atualizar a presença. Tente novamente.";
+    case "inscricao-nao-encontrada":
+      return "Inscrição não encontrada. Atualize a página e tente novamente.";
+    case "inscricao-invalida":
+      return "Inscrição inválida.";
+    default:
+      return null;
+  }
+}
+
+export default async function ParticipantesDoEventoPage({
+  params,
+  searchParams,
+}: Props) {
   await exigirSessaoAdminOuRedirecionar();
 
-  const { id } = await params;
+  const [{ id }, parametros] = await Promise.all([params, searchParams]);
   const eventoId = Number(id);
 
   if (!Number.isSafeInteger(eventoId) || eventoId <= 0) {
@@ -80,6 +111,8 @@ export default async function ParticipantesDoEventoPage({ params }: Props) {
   }
 
   const participantes = await listarInscricoesPorEvento(db, evento.id);
+  const mensagemSucesso = obterMensagemSucesso(parametros.presenca);
+  const mensagemErro = obterMensagemErro(parametros.erro);
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-10">
@@ -117,6 +150,24 @@ export default async function ParticipantesDoEventoPage({ params }: Props) {
           {evento.publicado ? "Publicado" : "Não publicado"}
         </span>
       </div>
+
+      {mensagemErro ? (
+        <p
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+        >
+          {mensagemErro}
+        </p>
+      ) : null}
+
+      {mensagemSucesso ? (
+        <p
+          role="status"
+          className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+        >
+          {mensagemSucesso}
+        </p>
+      ) : null}
 
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -157,6 +208,12 @@ export default async function ParticipantesDoEventoPage({ params }: Props) {
                   <th scope="col" className="px-3 py-3 font-medium">
                     Data de inscrição
                   </th>
+                  <th scope="col" className="px-3 py-3 font-medium">
+                    Presença
+                  </th>
+                  <th scope="col" className="px-3 py-3 font-medium">
+                    Ações
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -172,7 +229,59 @@ export default async function ParticipantesDoEventoPage({ params }: Props) {
                       {participante.instituicao ?? "Não informada"}
                     </td>
                     <td className="whitespace-nowrap px-3 py-3">
-                      {formatarDataInscricao(participante.criadoEm)}
+                      {formatarDataHora(participante.criadoEm)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3">
+                      <span
+                        className={
+                          participante.presente
+                            ? "rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200"
+                            : "rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-slate-200"
+                        }
+                      >
+                        {participante.presente ? "Presente" : "Não registrada"}
+                      </span>
+                      {participante.presente && participante.presenteEm ? (
+                        <p className="mt-1 text-xs text-slate-500">
+                          {formatarDataHora(participante.presenteEm)}
+                        </p>
+                      ) : null}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3">
+                      <form
+                        action={
+                          participante.presente
+                            ? removerPresenca.bind(
+                                null,
+                                evento.id,
+                                participante.id,
+                              )
+                            : marcarPresenca.bind(
+                                null,
+                                evento.id,
+                                participante.id,
+                              )
+                        }
+                        className="inline-flex"
+                      >
+                        <BotaoAcaoEvento
+                          pendente={
+                            participante.presente
+                              ? "Removendo..."
+                              : "Marcando..."
+                          }
+                          ariaLabel={`${participante.presente ? "Remover" : "Marcar"} presença de ${participante.nome}`}
+                          className={
+                            participante.presente
+                              ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 focus:ring-amber-200"
+                              : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 focus:ring-emerald-200"
+                          }
+                        >
+                          {participante.presente
+                            ? "Remover presença"
+                            : "Marcar presença"}
+                        </BotaoAcaoEvento>
+                      </form>
                     </td>
                   </tr>
                 ))}

@@ -65,6 +65,11 @@ vi.mock("../src/lib/inscricoes", async (importOriginal) => {
   };
 });
 
+vi.mock("../src/app/admin/eventos/[id]/inscricoes/actions", () => ({
+  marcarPresenca: vi.fn(),
+  removerPresenca: vi.fn(),
+}));
+
 const SEGREDO_TESTE = "segredo-de-teste-com-mais-de-32-caracteres";
 const SENHA_TESTE = "senha-de-teste";
 
@@ -87,6 +92,8 @@ const PARTICIPANTES: ParticipanteDoEvento[] = [
     nome: "Ana Souza",
     email: "ana@example.com",
     instituicao: "IFSul",
+    presente: true,
+    presenteEm: "2026-11-30T12:00:00.000Z",
     criadoEm: "2026-11-30T10:00:00.000Z",
   },
   {
@@ -94,6 +101,8 @@ const PARTICIPANTES: ParticipanteDoEvento[] = [
     nome: "Bia Lima",
     email: "bia@example.com",
     instituicao: null,
+    presente: false,
+    presenteEm: null,
     criadoEm: "2026-11-30T11:00:00.000Z",
   },
 ];
@@ -106,10 +115,14 @@ async function autenticar(): Promise<void> {
   await iniciarSessaoAdmin(armazemAtual());
 }
 
-async function renderizarPagina(id = "1"): Promise<string> {
+async function renderizarPagina(
+  id = "1",
+  parametros: Record<string, string | string[] | undefined> = {},
+): Promise<string> {
   return renderToStaticMarkup(
     await ParticipantesDoEventoPage({
       params: Promise.resolve({ id }),
+      searchParams: Promise.resolve(parametros),
     }),
   );
 }
@@ -150,9 +163,49 @@ describe("página administrativa de participantes", () => {
     expect(html).toContain("Não informada");
     expect(html).toContain("30/11/2026");
     expect(html).toContain("2 participantes inscritos");
+    expect(html).toContain("Presente");
+    expect(html).toContain("Não registrada");
+    expect(html).toContain("12:00");
+    expect(html).toContain("Remover presença");
+    expect(html).toContain("Marcar presença");
+    expect(html).toContain('aria-label="Remover presença de Ana Souza"');
+    expect(html).toContain('aria-label="Marcar presença de Bia Lima"');
     expect(html).toContain("Voltar para eventos");
     expect(html).toContain('href="/admin"');
     expect(html).not.toContain("CERT-");
+  });
+
+  it("exibe mensagem de sucesso após atualizar a presença", async () => {
+    await autenticar();
+
+    const html = await renderizarPagina("1", { presenca: "atualizada" });
+
+    expect(html).toContain("Presença atualizada com sucesso.");
+  });
+
+  it("exibe mensagens de erro de presença", async () => {
+    await autenticar();
+
+    const erros = [
+      {
+        parametros: { erro: "presenca" },
+        mensagem: "Não foi possível atualizar a presença. Tente novamente.",
+      },
+      {
+        parametros: { erro: "inscricao-nao-encontrada" },
+        mensagem:
+          "Inscrição não encontrada. Atualize a página e tente novamente.",
+      },
+      {
+        parametros: { erro: "inscricao-invalida" },
+        mensagem: "Inscrição inválida.",
+      },
+    ];
+
+    for (const { parametros, mensagem } of erros) {
+      const html = await renderizarPagina("1", parametros);
+      expect(html).toContain(mensagem);
+    }
   });
 
   it("consulta o evento e as inscrições pelo identificador da rota", async () => {

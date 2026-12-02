@@ -90,7 +90,13 @@ export type DadosInscricao = z.infer<typeof inscricaoSchema>;
 export type Inscricao = typeof inscricoes.$inferSelect;
 export type ParticipanteDoEvento = Pick<
   Inscricao,
-  "id" | "nome" | "email" | "instituicao" | "criadoEm"
+  | "id"
+  | "nome"
+  | "email"
+  | "instituicao"
+  | "presente"
+  | "presenteEm"
+  | "criadoEm"
 >;
 
 function obterCodigo(erro: Error, chave: "code" | "extendedCode") {
@@ -200,11 +206,37 @@ export async function listarInscricoesPorEvento(
       nome: inscricoes.nome,
       email: inscricoes.email,
       instituicao: inscricoes.instituicao,
+      presente: inscricoes.presente,
+      presenteEm: inscricoes.presenteEm,
       criadoEm: inscricoes.criadoEm,
     })
     .from(inscricoes)
     .where(eq(inscricoes.eventoId, eventoId))
     .orderBy(asc(inscricoes.criadoEm), asc(inscricoes.id));
+}
+
+export async function definirPresenca(
+  banco: Banco,
+  eventoId: number,
+  inscricaoId: number,
+  presente: boolean,
+  agora: Date = new Date(),
+): Promise<Inscricao | undefined> {
+  const [inscricao] = await banco
+    .update(inscricoes)
+    .set({
+      presente,
+      presenteEm: presente ? agora.toISOString() : null,
+    })
+    .where(
+      and(
+        eq(inscricoes.id, inscricaoId),
+        eq(inscricoes.eventoId, eventoId),
+      ),
+    )
+    .returning();
+
+  return inscricao;
 }
 
 export async function criarInscricao(

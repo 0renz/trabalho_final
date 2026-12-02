@@ -4,9 +4,9 @@ MVP para centralizar inscrição, presença e certificados de eventos acadêmico
 
 **Status atual:** autenticação administrativa, criação/edição,
 publicação/despublicação, listagem pública, inscrição pública com validação de
-duplicidade, geração de código de certificado e listagem administrativa de
-participantes implementadas. Presença e emissão de certificados ainda serão
-implementados nas próximas etapas.
+duplicidade, geração de código de certificado, listagem administrativa de
+participantes e controle de presença implementados. Emissão de certificados
+ainda será implementada nas próximas etapas.
 
 ## Stack
 
@@ -298,8 +298,8 @@ que persiste os dados do participante.
   nenhum registro parcial é criado.
 - A verificação de duplicidade de e-mail da RF05 continua antes da inserção e o
   conflito de e-mail continua sendo traduzido para `InscricaoDuplicadaError`.
-- O código é gravado mesmo sem presença registrada; elegibilidade e emissão do
-  certificado pertencem às RF09/RF10/RF11.
+- O código é gravado mesmo sem presença registrada; a presença é controlada pela
+  RF09 e a emissão do certificado pertence às RF10/RF11.
 - O `local.db` inspecionado possui 0 inscrições e 0 registros sem código.
   Registros históricos com `codigo_certificado = NULL` são preservados e não são
   alterados automaticamente. Se existirem em produção, um preenchimento
@@ -309,8 +309,8 @@ que persiste os dados do participante.
 
 ## Listagem administrativa de participantes (RF08)
 
-A coordenação pode consultar, somente para leitura, as inscrições de um evento
-específico.
+A coordenação pode consultar as inscrições de um evento específico. A RF09
+estende esta página com o controle de presença descrito na seção seguinte.
 
 - Cada evento em `/admin` possui o link "Participantes", que abre
   `/admin/eventos/[id]/inscricoes`.
@@ -318,17 +318,45 @@ específico.
   layout, na própria página e no proxy, e valida o identificador antes de
   consultar. ID inválido ou evento inexistente respondem com `404`.
 - A consulta `listarInscricoesPorEvento` em `src/lib/inscricoes.ts` filtra
-  exclusivamente por `evento_id`, seleciona apenas `id`, `nome`, `email`,
-  `instituicao` e `criado_em` e ordena por `criado_em` e `id`. O código de
-  certificado e os dados de presença não são carregados nem exibidos.
-- A tabela apresenta nome, e-mail, instituição (ou "Não informada") e data de
-  inscrição. A página mostra o nome e o período do evento, o status de
-  publicação, a quantidade total de participantes e um estado vazio quando não
-  há inscrições.
+  exclusivamente por `evento_id`, seleciona `id`, `nome`, `email`, `instituicao`,
+  `presente`, `presente_em` e `criado_em` e ordena por `criado_em` e `id`. O
+  código de certificado não é carregado nem exibido.
+- A tabela apresenta nome, e-mail, instituição (ou "Não informada"), data de
+  inscrição e, a partir da RF09, presença e ações. A página mostra o nome e o
+  período do evento, o status de publicação, a quantidade total de participantes
+  e um estado vazio quando não há inscrições.
 - O link "Voltar para eventos" retorna para `/admin`.
-- Não há paginação, filtros, pesquisa, edição, exclusão, presença, exportação ou
-  qualquer escrita nesta etapa. A lista carrega todas as inscrições do evento;
-  uma evolução futura pode adicionar paginação se o volume justificar.
+- A RF08 não possui paginação, filtros, pesquisa, edição cadastral, exclusão ou
+  exportação. A RF09 adiciona somente marcação e remoção de presença. A lista
+  carrega todas as inscrições do evento; uma evolução futura pode adicionar
+  paginação se o volume justificar.
+
+## Controle de presença (RF09)
+
+A coordenação pode marcar ou remover a presença de um participante na página
+administrativa do evento.
+
+- `presente` e `presente_em` já existiam no schema e nas migrations 0000/0001;
+  a RF09 não gera nova migration. O check do banco garante que `presente_em` é
+  nulo quando `presente = false` e obrigatório quando `presente = true`.
+- `definirPresenca` em `src/lib/inscricoes.ts` atualiza `presente` e
+  `presente_em` no mesmo `UPDATE`, filtrando por `id` **e** `evento_id`. Marcar
+  grava a data/hora atual em ISO; remover grava `false` e `null`. A função
+  retorna a inscrição atualizada ou `undefined` quando ela não pertence ao
+  evento.
+- As Server Actions `marcarPresenca` e `removerPresenca` são explícitas, não um
+  toggle: cada botão envia a intenção escolhida. Ambas exigem sessão
+  administrativa, validam os identificadores, revalidam
+  `/admin/eventos/[id]/inscricoes` e redirecionam com feedback.
+- A página exibe o status "Presente" ou "Não registrada", a data/hora da
+  presença e os botões "Marcar presença"/"Remover presença" com
+  `aria-label` específico por participante. Mensagens de sucesso e erro são
+  apresentadas no topo.
+- Erros de evento inválido redirecionam para `/admin?erro=evento-invalido`;
+  erros de inscrição inválida, inexistente ou de persistência permanecem na
+  página de participantes. O código de certificado continua oculto.
+- A presença é registrada por evento, não por atividade/palestra, e não há
+  marcação em lote, justificativa ou auditoria nesta etapa.
 
 ## Scripts
 
@@ -425,6 +453,14 @@ A suíte cobre:
   dados, quantidade, estado vazio, status de publicação e link de retorno;
 - página de participantes respondendo com `404` para ID inválido ou evento
   inexistente sem consultar inscrições de outro evento;
+- marcação de presença com timestamp, remoção com `presente = false` e
+  `presente_em = null`, preservação de outros eventos e retorno de `undefined`
+  para inscrição inexistente;
+- listagem refletindo a presença gravada;
+- ações de presença exigindo sessão, rejeitando IDs inválidos, tratando
+  inscrição inexistente, falha de persistência e sucesso com revalidação;
+- página de participantes exibindo status, timestamp, botões e mensagens de
+  sucesso/erro de presença;
 - ação de inscrição recusando evento inválido, inexistente ou não publicado,
   gravando para evento publicado e tratando falhas de consulta e persistência;
 - ação de inscrição retornando erro no campo e-mail quando há duplicidade;
@@ -476,10 +512,12 @@ decisão de escopo do MVP.
   as ações administrativas.
 - **Inscrição sem login:** a página individual e a Server Action não leem
   cookies. A ação reconsulta o evento e só grava se ele estiver publicado.
-- **Participantes somente leitura:** a consulta administrativa filtra por
+- **Participantes e presença:** a consulta administrativa filtra por
   `evento_id`, valida o evento antes de buscar as inscrições e não seleciona
-  código de certificado nem dados de presença. A quantidade exibida vem do
-  tamanho da própria lista, sem consulta adicional.
+  código de certificado. A quantidade exibida vem do tamanho da própria lista,
+  sem consulta adicional. A presença é alterada por ações explícitas que
+  atualizam `presente` e `presente_em` juntos e filtram por `id` + `evento_id`,
+  impedindo alterações cruzadas entre eventos.
 - **Código de certificado gerado na inscrição:** a migration 0001 tornou o campo
   nullable para preservar inscrições históricas. A RF06 gera `CERT-` + 32
   hexadecimais com `randomBytes` no servidor, tenta novamente em colisões e usa o
@@ -518,8 +556,8 @@ qualquer arquivo versionado. Use `.env.local` (ignorado) ou o painel da Vercel.
   runtime e não foram corrigidas com `--force` para evitar quebra/downgrade.
 - O deploy deve ser validado manualmente nos provedores; o repositório não
   contém credenciais nem automação de publicação.
-- Pendentes de implementação: exclusão de eventos, presença, certificados PDF e
-  consulta pública por código.
+- Pendentes de implementação: exclusão de eventos, certificados PDF e consulta
+  pública por código.
 - A listagem administrativa de participantes não possui paginação nem filtros;
   com muitos inscritos, isso pode exigir evolução de interface e consulta.
 - Inscrições históricas com `codigo_certificado = NULL` não são preenchidas

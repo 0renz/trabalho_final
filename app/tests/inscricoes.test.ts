@@ -11,6 +11,7 @@ import * as schema from "../src/db/schema";
 import { PADRAO_CODIGO_CERTIFICADO } from "../src/lib/codigos-certificado";
 import {
   criarInscricao,
+  definirPresenca,
   InscricaoDuplicadaError,
   inscricaoJaExiste,
   inscricaoSchema,
@@ -449,12 +450,12 @@ describe("listagem administrativa de inscrições", () => {
         nome: "Ana Souza",
         email: "ana@example.com",
         instituicao: "IFSul",
+        presente: false,
+        presenteEm: null,
         criadoEm: "2026-11-30T10:00:00.000Z",
       },
     ]);
     expect(participantes[0]).not.toHaveProperty("codigoCertificado");
-    expect(participantes[0]).not.toHaveProperty("presente");
-    expect(participantes[0]).not.toHaveProperty("presenteEm");
   });
 
   it("retorna lista vazia para evento sem inscrições", async () => {
@@ -520,6 +521,142 @@ describe("listagem administrativa de inscrições", () => {
       email: participante.email,
       instituicao: null,
       criadoEm: participante.criadoEm,
+    });
+  });
+});
+
+describe("controle de presença", () => {
+  it("marca presença com data e horário e preserva os demais dados", async () => {
+    const evento = await criarEvento("Evento com presença");
+    const participante = await inserirInscricao(
+      evento.id,
+      "Ana Souza",
+      "ana@example.com",
+      "2026-11-30T10:00:00.000Z",
+    );
+    const agora = new Date("2026-12-01T15:30:00.000Z");
+
+    const atualizada = await definirPresenca(
+      banco.db,
+      evento.id,
+      participante.id,
+      true,
+      agora,
+    );
+
+    expect(atualizada).toMatchObject({
+      id: participante.id,
+      eventoId: evento.id,
+      nome: participante.nome,
+      email: participante.email,
+      instituicao: participante.instituicao,
+      presente: true,
+      presenteEm: agora.toISOString(),
+      codigoCertificado: participante.codigoCertificado,
+      criadoEm: participante.criadoEm,
+    });
+
+    const [relida] = await banco.db
+      .select()
+      .from(schema.inscricoes)
+      .where(eq(schema.inscricoes.id, participante.id));
+
+    expect(relida).toEqual(atualizada);
+  });
+
+  it("remove presença e limpa a data e o horário", async () => {
+    const evento = await criarEvento("Evento com remoção de presença");
+    const participante = await inserirInscricao(
+      evento.id,
+      "Bia Lima",
+      "bia@example.com",
+      "2026-11-30T10:00:00.000Z",
+    );
+
+    await definirPresenca(
+      banco.db,
+      evento.id,
+      participante.id,
+      true,
+      new Date("2026-12-01T15:30:00.000Z"),
+    );
+
+    const removida = await definirPresenca(
+      banco.db,
+      evento.id,
+      participante.id,
+      false,
+      new Date("2026-12-01T16:00:00.000Z"),
+    );
+
+    expect(removida).toMatchObject({
+      id: participante.id,
+      presente: false,
+      presenteEm: null,
+    });
+
+    const [relida] = await banco.db
+      .select()
+      .from(schema.inscricoes)
+      .where(eq(schema.inscricoes.id, participante.id));
+
+    expect(relida).toEqual(removida);
+  });
+
+  it("não altera inscrição pertencente a outro evento", async () => {
+    const evento = await criarEvento("Evento correto");
+    const outroEvento = await criarEvento("Outro evento");
+    const participante = await inserirInscricao(
+      evento.id,
+      "Carlos Dias",
+      "carlos@example.com",
+      "2026-11-30T10:00:00.000Z",
+    );
+
+    const resultado = await definirPresenca(
+      banco.db,
+      outroEvento.id,
+      participante.id,
+      true,
+    );
+
+    expect(resultado).toBeUndefined();
+
+    const [relida] = await banco.db
+      .select()
+      .from(schema.inscricoes)
+      .where(eq(schema.inscricoes.id, participante.id));
+
+    expect(relida?.presente).toBe(false);
+    expect(relida?.presenteEm).toBeNull();
+  });
+
+  it("retorna undefined para inscrição inexistente", async () => {
+    const evento = await criarEvento("Evento sem inscrição correspondente");
+
+    await expect(
+      definirPresenca(banco.db, evento.id, 9999, true),
+    ).resolves.toBeUndefined();
+  });
+
+  it("reflete a presença atualizada na listagem do evento", async () => {
+    const evento = await criarEvento("Evento com listagem de presença");
+    const participante = await inserirInscricao(
+      evento.id,
+      "Diego Alves",
+      "diego@example.com",
+      "2026-11-30T10:00:00.000Z",
+    );
+    const agora = new Date("2026-12-01T17:00:00.000Z");
+
+    await definirPresenca(banco.db, evento.id, participante.id, true, agora);
+
+    const [listado] = await listarInscricoesPorEvento(banco.db, evento.id);
+
+    expect(listado).toMatchObject({
+      id: participante.id,
+      presente: true,
+      presenteEm: agora.toISOString(),
     });
   });
 });
