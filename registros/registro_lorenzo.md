@@ -598,3 +598,31 @@ Por fim, foram realizados testes de integração com SQLite temporário, verific
 A validação foi realizada localmente, sem gravações no Turso ou execução de migrações remotas. Não foram realizados commit ou deploy, e o arquivo de diário permaneceu intocado durante a implementação.
 
 **Resultado:** RF09 concluída. A próxima funcionalidade prevista é a RF10, referente à geração de certificados em PDF para participantes com presença registrada.
+
+## Etapa — Implementação da RF10: Geração de certificados PDF
+
+A implementação da RF10 foi concluída, permitindo que o administrador gere certificados em PDF para participantes que possuem presença registrada em determinado evento.
+
+Foi adicionada a rota administrativa `GET /admin/eventos/[id]/inscricoes/[inscricaoId]/certificado`, responsável por validar a sessão administrativa, os identificadores do evento e da inscrição, a presença do participante e a disponibilidade do código de certificado.
+
+A geração dos documentos foi implementada utilizando a biblioteca `pdf-lib`. Os certificados são produzidos sob demanda, em memória, no formato A4 paisagem, sem armazenamento de arquivos e sem alterações nos dados do banco de dados.
+
+O documento utiliza informações já existentes nas tabelas de eventos e inscrições, incluindo nome do participante, instituição quando informada, nome e período do evento, carga horária, local, responsável, data e horário da presença e código único do certificado.
+
+A consulta dos dados foi implementada com um único `INNER JOIN` entre inscrições e eventos, filtrando simultaneamente pelo identificador do evento e da inscrição. Também foram implementadas respostas HTTP específicas para situações de recurso inexistente (404), ausência de presença (403), código de certificado indisponível (409) e falhas internas (500).
+
+Na listagem administrativa de participantes, foi adicionado o indicador `certificadoDisponivel`, calculado conforme a presença registrada e a existência de um código de certificado. A interface apresenta o link “Baixar certificado” somente para participantes elegíveis, sem expor o código na listagem.
+
+Não foram necessárias alterações no schema ou novas migrations. A geração do PDF é exclusivamente de leitura e não modifica os dados das inscrições.
+
+Foram adicionados testes para a consulta dos dados, geração do PDF e comportamento da rota. A suíte completa totalizou **173 testes aprovados em 19 arquivos**. Também foram executados typecheck, lint e build, todos concluídos com sucesso.
+
+O smoke test com SQLite temporário confirmou a validade do PDF, suas dimensões A4 (842 × 595 pontos), a preservação dos acentos portugueses nos textos testados por meio do `pdftotext`, os cabeçalhos HTTP e os diferentes cenários de autorização e elegibilidade. Também foi confirmado que os dados das inscrições permanecem inalterados após os downloads.
+
+A auditoria de dependências de produção (`npm audit --omit=dev`) não identificou vulnerabilidades. A auditoria completa apontou cinco vulnerabilidades em dependências de desenvolvimento, sendo uma crítica em `cross-spawn` e quatro moderadas em `esbuild` e `drizzle-kit`, que não foram corrigidas nesta etapa por exigirem alterações de versão.
+
+Como limitações, a fonte padrão Helvetica utiliza codificação WinAnsi, fazendo com que caracteres fora de sua cobertura sejam substituídos por `?`. Além disso, inscrições históricas sem código de certificado não podem gerar documentos, e textos muito longos podem se aproximar da margem inferior do layout. A data e o horário da presença continuam sendo apresentados em UTC, seguindo o padrão adotado na RF09.
+
+A validação foi realizada localmente, sem escrita no Turso, deploy, commit ou push. O arquivo de diário permaneceu intocado durante a implementação.
+
+**Resultado:** RF10 concluída. A próxima funcionalidade prevista é a RF11, referente à consulta pública de certificados por código.
