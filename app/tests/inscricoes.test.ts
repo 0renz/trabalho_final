@@ -85,6 +85,7 @@ async function inserirInscricao(
   email: string,
   criadoEm: string,
   instituicao: string | null = "IFSul",
+  codigoCertificado: string | null = `certificado-${email}`,
 ) {
   const [inscricao] = await banco.db
     .insert(schema.inscricoes)
@@ -93,7 +94,7 @@ async function inserirInscricao(
       nome,
       email,
       instituicao,
-      codigoCertificado: `certificado-${email}`,
+      codigoCertificado,
       criadoEm,
     })
     .returning();
@@ -453,6 +454,7 @@ describe("listagem administrativa de inscrições", () => {
         presente: false,
         presenteEm: null,
         criadoEm: "2026-11-30T10:00:00.000Z",
+        certificadoDisponivel: false,
       },
     ]);
     expect(participantes[0]).not.toHaveProperty("codigoCertificado");
@@ -657,6 +659,36 @@ describe("controle de presença", () => {
       id: participante.id,
       presente: true,
       presenteEm: agora.toISOString(),
+      certificadoDisponivel: true,
     });
+  });
+
+  it("só disponibiliza certificado com presença e código", async () => {
+    const evento = await criarEvento("Evento com certificados");
+    const semPresenca = await inserirInscricao(
+      evento.id,
+      "Ana Souza",
+      "ana@example.com",
+      "2026-11-30T10:00:00.000Z",
+    );
+    const semCodigo = await inserirInscricao(
+      evento.id,
+      "Bia Lima",
+      "bia@example.com",
+      "2026-11-30T11:00:00.000Z",
+      "IFSul",
+      null,
+    );
+
+    await definirPresenca(banco.db, evento.id, semCodigo.id, true);
+
+    const participantes = await listarInscricoesPorEvento(banco.db, evento.id);
+    const porId = new Map(
+      participantes.map((participante) => [participante.id, participante]),
+    );
+
+    expect(porId.get(semPresenca.id)?.certificadoDisponivel).toBe(false);
+    expect(porId.get(semCodigo.id)?.certificadoDisponivel).toBe(false);
+    expect(participantes[0]).not.toHaveProperty("codigoCertificado");
   });
 });

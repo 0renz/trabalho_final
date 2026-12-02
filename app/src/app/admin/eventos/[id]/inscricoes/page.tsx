@@ -248,40 +248,56 @@ export default async function ParticipantesDoEventoPage({
                       ) : null}
                     </td>
                     <td className="whitespace-nowrap px-3 py-3">
-                      <form
-                        action={
-                          participante.presente
-                            ? removerPresenca.bind(
-                                null,
-                                evento.id,
-                                participante.id,
-                              )
-                            : marcarPresenca.bind(
-                                null,
-                                evento.id,
-                                participante.id,
-                              )
-                        }
-                        className="inline-flex"
-                      >
-                        <BotaoAcaoEvento
-                          pendente={
+                      <div className="flex flex-wrap items-center gap-2">
+                        <form
+                          action={
                             participante.presente
-                              ? "Removendo..."
-                              : "Marcando..."
+                              ? removerPresenca.bind(
+                                  null,
+                                  evento.id,
+                                  participante.id,
+                                )
+                              : marcarPresenca.bind(
+                                  null,
+                                  evento.id,
+                                  participante.id,
+                                )
                           }
-                          ariaLabel={`${participante.presente ? "Remover" : "Marcar"} presença de ${participante.nome}`}
-                          className={
-                            participante.presente
-                              ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 focus:ring-amber-200"
-                              : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 focus:ring-emerald-200"
-                          }
+                          className="inline-flex"
                         >
-                          {participante.presente
-                            ? "Remover presença"
-                            : "Marcar presença"}
-                        </BotaoAcaoEvento>
-                      </form>
+                          <BotaoAcaoEvento
+                            pendente={
+                              participante.presente
+                                ? "Removendo..."
+                                : "Marcando..."
+                            }
+                            ariaLabel={`${participante.presente ? "Remover" : "Marcar"} presença de ${participante.nome}`}
+                            className={
+                              participante.presente
+                                ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 focus:ring-amber-200"
+                                : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 focus:ring-emerald-200"
+                            }
+                          >
+                            {participante.presente
+                              ? "Remover presença"
+                              : "Marcar presença"}
+                          </BotaoAcaoEvento>
+                        </form>
+
+                        {participante.presente &&
+                        participante.certificadoDisponivel ? (
+                          <a
+                            href={`/admin/eventos/${evento.id}/inscricoes/${participante.id}/certificado`}
+                            className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200"
+                          >
+                            Baixar certificado
+                          </a>
+                        ) : participante.presente ? (
+                          <span className="text-xs text-slate-500">
+                            Código indisponível
+                          </span>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                 ))}

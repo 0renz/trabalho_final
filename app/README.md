@@ -5,8 +5,8 @@ MVP para centralizar inscrição, presença e certificados de eventos acadêmico
 **Status atual:** autenticação administrativa, criação/edição,
 publicação/despublicação, listagem pública, inscrição pública com validação de
 duplicidade, geração de código de certificado, listagem administrativa de
-participantes e controle de presença implementados. Emissão de certificados
-ainda será implementada nas próximas etapas.
+participantes, controle de presença e geração de certificado PDF implementados.
+A consulta pública por código ainda será implementada na RF11.
 
 ## Stack
 
@@ -15,6 +15,7 @@ ainda será implementada nas próximas etapas.
 - SQLite local via libSQL (`@libsql/client`)
 - Drizzle ORM + drizzle-kit
 - `iron-session` para a sessão administrativa
+- `pdf-lib` para geração de certificados em PDF
 - Vitest
 - Produção prevista: Vercel + Turso (SQLite gerenciado)
 
@@ -61,7 +62,7 @@ credenciais.
 | `DATABASE_AUTH_TOKEN` | Apenas em banco remoto | Token de acesso do Turso. Deve ficar vazio no banco local. | vazio |
 | `ADMIN_PASSWORD` | Sim | Senha única da coordenação, comparada no login. Não possui valor padrão. | valor forte, somente em `.env.local` |
 | `SESSION_SECRET` | Sim | Segredo usado para selar o cookie de sessão. Precisa ter no mínimo 32 caracteres. | gerado localmente, somente em `.env.local` |
-| `APP_URL` | Não (reservada) | URL pública da aplicação, reservada para os links de certificados em etapas futuras. A autenticação atual não a utiliza. | `http://localhost:3000` |
+| `APP_URL` | Não (reservada) | URL pública da aplicação, reservada para links de consulta/validação de certificados na RF11. Nem a autenticação nem a RF10 a utilizam. | `http://localhost:3000` |
 
 As variáveis são lidas no servidor em tempo de execução. Elas não devem ser
 prefixadas com `NEXT_PUBLIC_`.
@@ -299,7 +300,7 @@ que persiste os dados do participante.
 - A verificação de duplicidade de e-mail da RF05 continua antes da inserção e o
   conflito de e-mail continua sendo traduzido para `InscricaoDuplicadaError`.
 - O código é gravado mesmo sem presença registrada; a presença é controlada pela
-  RF09 e a emissão do certificado pertence às RF10/RF11.
+  RF09, a geração administrativa do PDF pela RF10 e a consulta pública pela RF11.
 - O `local.db` inspecionado possui 0 inscrições e 0 registros sem código.
   Registros históricos com `codigo_certificado = NULL` são preservados e não são
   alterados automaticamente. Se existirem em produção, um preenchimento
@@ -357,6 +358,40 @@ administrativa do evento.
   página de participantes. O código de certificado continua oculto.
 - A presença é registrada por evento, não por atividade/palestra, e não há
   marcação em lote, justificativa ou auditoria nesta etapa.
+
+## Geração de certificados PDF (RF10)
+
+A coordenação pode baixar o certificado de um participante com presença
+registrada.
+
+- A rota `GET /admin/eventos/[id]/inscricoes/[inscricaoId]/certificado` é um
+  Route Handler dinâmico no runtime Node.js, coberto pelo proxy de `/admin`.
+  Ela também exige a sessão administrativa diretamente.
+- Os dois identificadores são validados. A consulta
+  `buscarDadosCertificado` em `src/lib/certificados.ts` faz um único
+  `INNER JOIN` entre `inscricoes` e `eventos`, filtrando simultaneamente por
+  `eventos.id` e `inscricoes.id`. Inscrição inexistente ou de outro evento
+  responde `404`.
+- Participante sem presença responde `403`; inscrição presente sem código de
+  certificado responde `409`; falhas de consulta ou geração respondem `500`.
+  Nenhum desses casos altera a inscrição.
+- O PDF é gerado sob demanda com `pdf-lib`, sem armazenamento e sem escrita no
+  banco. A fonte `Helvetica` padrão preserva acentos portugueses; caracteres
+  fora do conjunto suportado são substituídos por `?` apenas quando necessário.
+- O documento A4 paisagem contém nome do participante, instituição (quando
+  informada), nome do evento, período, carga horária, local, responsável, data
+  da presença e o código `CERT-...`. E-mail, IDs internos e informações
+  administrativas não são incluídos.
+- O download usa `Content-Disposition: attachment`, com nome baseado nos IDs do
+  evento e da inscrição, além de `Cache-Control: private, no-store`.
+- A página de participantes calcula `certificadoDisponivel` somente quando
+  `presente = true` e `codigo_certificado IS NOT NULL`. O link “Baixar
+  certificado” aparece apenas nesse caso; o código continua oculto no HTML.
+- O evento não precisa estar publicado para gerar o certificado: a presença já
+  registrada é a condição de elegibilidade. A operação permanece restrita à
+  coordenação.
+- Não houve migration ou alteração de schema. Inscrições históricas sem código
+  não recebem PDF e não têm código gerado automaticamente.
 
 ## Scripts
 
@@ -461,6 +496,16 @@ A suíte cobre:
   inscrição inexistente, falha de persistência e sucesso com revalidação;
 - página de participantes exibindo status, timestamp, botões e mensagens de
   sucesso/erro de presença;
+- consulta de certificado pelo par evento + inscrição, com isolamento entre
+  eventos, retorno de `undefined` para recurso inexistente e preservação do
+  código e dos dados da inscrição;
+- geração de PDF válido com acentos no nome e no local, preservação de
+  caracteres suportados e substituição controlada de caracteres não suportados;
+- rota de certificado exigindo sessão e respondendo `404`, `403`, `409`, `500`
+  e `200` com os cabeçalhos de download seguro;
+- link de certificado apenas para participante presente com código disponível,
+  sem expor o código no HTML;
+- proxy protegendo e liberando a rota aninhada de certificado;
 - ação de inscrição recusando evento inválido, inexistente ou não publicado,
   gravando para evento publicado e tratando falhas de consulta e persistência;
 - ação de inscrição retornando erro no campo e-mail quando há duplicidade;
@@ -493,8 +538,9 @@ decisão de escopo do MVP.
   presença sempre atuais). As páginas que consultam o banco ou a sessão devem
   declarar `export const dynamic = "force-dynamic"`. Isso evita as regras de
   `Suspense`/PPR e mantém o código compreensível.
-- **PDF gerado sob demanda:** não haverá armazenamento de certificados; a
-  elegibilidade será verificada no servidor em cada download.
+- **PDF gerado sob demanda:** não há armazenamento de certificados; a
+  elegibilidade é verificada no servidor em cada download. A RF10 usa
+  `pdf-lib` em memória e uma consulta única por evento + inscrição.
 - **Autenticação única da coordenação:** senha em variável de ambiente e
   cookie de sessão. Não haverá cadastro de usuários no MVP.
 - **Proxy + validação na página e nas ações:** o proxy protege `/admin` antes da
@@ -534,10 +580,10 @@ Plano principal: Vercel com Root Directory `app/` e Turso como banco.
 
 1. Crie o banco no Turso e gere um token de acesso.
 2. Configure no projeto da Vercel as variáveis `DATABASE_URL`,
-   `DATABASE_AUTH_TOKEN`, `ADMIN_PASSWORD` e `SESSION_SECRET`. Quando os links
-   de certificados forem implementados, configure também `APP_URL` com a URL
-   pública. Use valores reais somente no painel do provedor, nunca no
-   repositório.
+   `DATABASE_AUTH_TOKEN`, `ADMIN_PASSWORD` e `SESSION_SECRET`. Quando a
+   consulta pública por código (RF11) for implementada, configure também
+   `APP_URL` com a URL pública. Use valores reais somente no painel do provedor,
+   nunca no repositório.
 3. Aplique as migrations no banco de produção com `npm run db:migrate` a partir
    de um ambiente confiável e com as credenciais corretas.
 4. Publique com Root Directory `app/` e valide `/api/health`, `/login` e
@@ -556,13 +602,23 @@ qualquer arquivo versionado. Use `.env.local` (ignorado) ou o painel da Vercel.
   runtime e não foram corrigidas com `--force` para evitar quebra/downgrade.
 - O deploy deve ser validado manualmente nos provedores; o repositório não
   contém credenciais nem automação de publicação.
-- Pendentes de implementação: exclusão de eventos, certificados PDF e consulta
-  pública por código.
+- Pendentes de implementação: exclusão de eventos e consulta pública por
+  código (RF11).
 - A listagem administrativa de participantes não possui paginação nem filtros;
   com muitos inscritos, isso pode exigir evolução de interface e consulta.
 - Inscrições históricas com `codigo_certificado = NULL` não são preenchidas
   automaticamente. Se existirem em produção, um backfill autorizado e idempotente
   deve ser executado antes de exigir código em todas as consultas públicas.
+  Enquanto isso, a RF10 responde `409` para participantes presentes sem código.
+- O certificado usa as fontes padrão do `pdf-lib` (WinAnsi/Helvetica). Acentos
+  portugueses são preservados, mas caracteres fora dessa cobertura são gravados
+  como `?`; não há incorporação de fonte Unicode nesta etapa.
+- O layout do PDF é uma página única com quebra de linha e fluxo vertical.
+  Combinações extremas de nome, evento, local e responsável podem se aproximar
+  ou ultrapassar a margem inferior; não há paginação nem ajuste dinâmico de
+  fonte.
+- A data/hora da presença é exibida em UTC na página e no PDF, mantendo o
+  comportamento da RF09. Não há configuração de fuso horário por evento.
 - A migration 0001 altera a nulabilidade de `codigo_certificado`; ela deve ser
   aplicada no banco de produção antes de usar a inscrição pública em ambiente
   remoto.

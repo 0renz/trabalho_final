@@ -95,6 +95,7 @@ const PARTICIPANTES: ParticipanteDoEvento[] = [
     presente: true,
     presenteEm: "2026-11-30T12:00:00.000Z",
     criadoEm: "2026-11-30T10:00:00.000Z",
+    certificadoDisponivel: true,
   },
   {
     id: 12,
@@ -104,6 +105,7 @@ const PARTICIPANTES: ParticipanteDoEvento[] = [
     presente: false,
     presenteEm: null,
     criadoEm: "2026-11-30T11:00:00.000Z",
+    certificadoDisponivel: false,
   },
 ];
 
@@ -170,9 +172,34 @@ describe("página administrativa de participantes", () => {
     expect(html).toContain("Marcar presença");
     expect(html).toContain('aria-label="Remover presença de Ana Souza"');
     expect(html).toContain('aria-label="Marcar presença de Bia Lima"');
+    expect(html).toContain("Baixar certificado");
+    expect(html).toContain(
+      'href="/admin/eventos/1/inscricoes/11/certificado"',
+    );
+    expect(html).not.toContain(
+      'href="/admin/eventos/1/inscricoes/12/certificado"',
+    );
     expect(html).toContain("Voltar para eventos");
     expect(html).toContain('href="/admin"');
     expect(html).not.toContain("CERT-");
+  });
+
+  it("não exibe link de certificado para presente sem código", async () => {
+    await autenticar();
+    estado.participantes = [
+      {
+        ...PARTICIPANTES[0],
+        certificadoDisponivel: false,
+      },
+    ];
+
+    const html = await renderizarPagina();
+
+    expect(html).toContain("Código indisponível");
+    expect(html).not.toContain("Baixar certificado");
+    expect(html).not.toContain(
+      'href="/admin/eventos/1/inscricoes/11/certificado"',
+    );
   });
 
   it("exibe mensagem de sucesso após atualizar a presença", async () => {

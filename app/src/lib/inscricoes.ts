@@ -97,7 +97,9 @@ export type ParticipanteDoEvento = Pick<
   | "presente"
   | "presenteEm"
   | "criadoEm"
->;
+> & {
+  certificadoDisponivel: boolean;
+};
 
 function obterCodigo(erro: Error, chave: "code" | "extendedCode") {
   const valor = (erro as Error & Record<string, unknown>)[chave];
@@ -200,7 +202,7 @@ export async function listarInscricoesPorEvento(
   banco: Banco,
   eventoId: number,
 ): Promise<ParticipanteDoEvento[]> {
-  return banco
+  const participantes = await banco
     .select({
       id: inscricoes.id,
       nome: inscricoes.nome,
@@ -209,10 +211,16 @@ export async function listarInscricoesPorEvento(
       presente: inscricoes.presente,
       presenteEm: inscricoes.presenteEm,
       criadoEm: inscricoes.criadoEm,
+      certificadoDisponivel: sql<number>`case when ${inscricoes.presente} = 1 and ${inscricoes.codigoCertificado} is not null then 1 else 0 end`,
     })
     .from(inscricoes)
     .where(eq(inscricoes.eventoId, eventoId))
     .orderBy(asc(inscricoes.criadoEm), asc(inscricoes.id));
+
+  return participantes.map((participante) => ({
+    ...participante,
+    certificadoDisponivel: participante.certificadoDisponivel === 1,
+  }));
 }
 
 export async function definirPresenca(

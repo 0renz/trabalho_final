@@ -90,6 +90,28 @@ describe("proxy da área administrativa", () => {
     expect(resposta.headers.get("location")).toBeNull();
   });
 
+  it("protege a rota aninhada de certificado", async () => {
+    const resposta = await proxy(
+      requisicao("/admin/eventos/1/inscricoes/10/certificado"),
+    );
+
+    expect(resposta.status).toBe(303);
+    expect(resposta.headers.get("location")).toBe("http://localhost/login");
+  });
+
+  it("libera a rota de certificado com sessão válida", async () => {
+    const resposta = await proxy(
+      requisicao(
+        "/admin/eventos/1/inscricoes/10/certificado",
+        await cookieValido(),
+      ),
+    );
+
+    expect(resposta.status).toBe(200);
+    expect(resposta.headers.get("x-middleware-next")).toBe("1");
+    expect(resposta.headers.get("location")).toBeNull();
+  });
+
   it("descarta parâmetros da URL ao redirecionar", async () => {
     const resposta = await proxy(
       requisicao("/admin?next=https%3A%2F%2Fevil.example"),
