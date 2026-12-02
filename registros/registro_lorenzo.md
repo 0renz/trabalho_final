@@ -578,3 +578,23 @@ A implementação manteve a funcionalidade como somente leitura: não foram real
 Foram adicionados 17 testes automatizados, totalizando 138 testes aprovados em 16 arquivos. Também foram executados os procedimentos de verificação de tipos, lint e build. Por fim, foram realizados testes de integração com SQLite temporário, verificando autenticação, listagem de participantes, ordenação, separação entre eventos, estado vazio, tratamento de eventos inexistentes e compatibilidade com o fluxo público de inscrição.
 
 A implementação foi validada localmente. Não foram realizadas gravações no Turso, migrações remotas, deploy, commit ou push.
+
+## Etapa 13 — Implementação da RF09: Controle de presença
+
+A implementação da RF09 foi concluída, permitindo que o administrador registre e remova a presença dos participantes inscritos em cada evento.
+
+Foi criada a função de domínio `definirPresenca`, responsável por atualizar os campos `presente` e `presente_em` na mesma operação. Ao marcar a presença, o sistema registra a data e o horário em formato ISO 8601. Ao remover a presença, o estado é atualizado para `false` e o campo temporal recebe `NULL`.
+
+Também foram implementadas as Server Actions `marcarPresenca` e `removerPresenca`, com validação da sessão administrativa e dos identificadores do evento e da inscrição. A atualização é restrita ao evento correspondente, impedindo alterações em inscrições pertencentes a outros eventos.
+
+A interface administrativa da RF08 foi adaptada para apresentar o estado da presença, a data e o horário do registro e a ação correspondente para cada participante. Foram adicionadas mensagens de feedback para as operações.
+
+Não foi necessária uma nova migration, pois os campos `presente` e `presente_em`, assim como a restrição de consistência entre eles, já existiam no schema e nas migrações anteriores.
+
+Foram adicionados testes de domínio, Server Actions e interface, totalizando **152 testes aprovados em 17 arquivos**. Também foram executados typecheck, lint e build, todos sem erros.
+
+Por fim, foram realizados testes de integração com SQLite temporário, verificando a marcação e remoção de presença, o isolamento entre eventos, o bloqueio de operações sem sessão administrativa, o tratamento de eventos inexistentes e a continuidade do fluxo público de inscrições.
+
+A validação foi realizada localmente, sem gravações no Turso ou execução de migrações remotas. Não foram realizados commit ou deploy, e o arquivo de diário permaneceu intocado durante a implementação.
+
+**Resultado:** RF09 concluída. A próxima funcionalidade prevista é a RF10, referente à geração de certificados em PDF para participantes com presença registrada.
