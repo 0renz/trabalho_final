@@ -5,8 +5,8 @@ MVP para centralizar inscrição, presença e certificados de eventos acadêmico
 **Status atual:** autenticação administrativa, criação/edição,
 publicação/despublicação, listagem pública, inscrição pública com validação de
 duplicidade, geração de código de certificado, listagem administrativa de
-participantes, controle de presença e geração de certificado PDF implementados.
-A consulta pública por código ainda será implementada na RF11.
+participantes, controle de presença, geração de certificado PDF e consulta
+pública de autenticidade por código implementados.
 
 ## Stack
 
@@ -62,7 +62,7 @@ credenciais.
 | `DATABASE_AUTH_TOKEN` | Apenas em banco remoto | Token de acesso do Turso. Deve ficar vazio no banco local. | vazio |
 | `ADMIN_PASSWORD` | Sim | Senha única da coordenação, comparada no login. Não possui valor padrão. | valor forte, somente em `.env.local` |
 | `SESSION_SECRET` | Sim | Segredo usado para selar o cookie de sessão. Precisa ter no mínimo 32 caracteres. | gerado localmente, somente em `.env.local` |
-| `APP_URL` | Não (reservada) | URL pública da aplicação, reservada para links de consulta/validação de certificados na RF11. Nem a autenticação nem a RF10 a utilizam. | `http://localhost:3000` |
+| `APP_URL` | Não (reservada) | URL pública da aplicação, reservada para links absolutos de verificação em etapas futuras. A autenticação, a RF10 e a RF11 atual não a utilizam. | `http://localhost:3000` |
 
 As variáveis são lidas no servidor em tempo de execução. Elas não devem ser
 prefixadas com `NEXT_PUBLIC_`.
@@ -393,6 +393,39 @@ registrada.
 - Não houve migration ou alteração de schema. Inscrições históricas sem código
   não recebem PDF e não têm código gerado automaticamente.
 
+## Consulta pública de certificados (RF11)
+
+Qualquer pessoa pode confirmar a autenticidade de um certificado pelo código
+único, sem autenticação administrativa.
+
+- A página `GET /certificados?codigo=...` é um Server Component dinâmico. Sem o
+  parâmetro, exibe apenas o formulário; o formulário usa `method="get"` e
+  funciona sem JavaScript.
+- A entrada é normalizada com `trim()` e conversão para maiúsculas. Depois, é
+  validada contra `PADRAO_CODIGO_CERTIFICADO` (`CERT-` + 32 hexadecimais).
+  Códigos vazios ou fora do formato não consultam o banco.
+- A consulta
+  `buscarCertificadoPublicoPorCodigo` em `src/lib/certificados.ts` usa
+  igualdade exata no índice único de `codigo_certificado` e exige
+  `presente = true`. Não há `LIKE`, busca parcial ou listagem de códigos.
+- Um resultado válido exibe “Certificado válido”, nome completo do
+  participante, nome do evento, período, carga horária, confirmação de presença
+  e o código consultado.
+- Código inválido, inexistente ou associado a inscrição sem presença produz a
+  mesma mensagem genérica. A página mantém o formulário e não usa a diferença
+  para revelar a existência de um código.
+- A consulta não seleciona nem exibe e-mail, instituição, IDs internos, dados
+  administrativos ou status de publicação. Não há download público do PDF; a
+  geração continua restrita à coordenação pela RF10.
+- O evento não precisa estar publicado: a presença registrada é a condição de
+  validade. A operação é somente leitura e não altera a inscrição.
+- A página não lê cookies, não exige sessão e declara metadados
+  `robots: { index: false, follow: false }`.
+- Há links “Consultar certificado” na página inicial e no cabeçalho de
+  `/eventos`.
+- Não houve migration, alteração de schema ou nova dependência. `APP_URL`
+  continua sem uso nesta etapa.
+
 ## Scripts
 
 | Comando | Função |
@@ -506,6 +539,13 @@ A suíte cobre:
 - link de certificado apenas para participante presente com código disponível,
   sem expor o código no HTML;
 - proxy protegendo e liberando a rota aninhada de certificado;
+- consulta pública por código com presença, normalização de entrada,
+  isolamento de dados privados, evento não publicado e ausência de mutação;
+- rejeição de códigos vazios, parciais ou fora do formato sem consultar o banco;
+- página pública de consulta exibindo formulário GET, resultado válido,
+  mensagem genérica para falhas e metadados `noindex`/`nofollow`;
+- página pública sem cookies, sessão, links administrativos ou download de PDF;
+- links “Consultar certificado” na home e na listagem pública de eventos;
 - ação de inscrição recusando evento inválido, inexistente ou não publicado,
   gravando para evento publicado e tratando falhas de consulta e persistência;
 - ação de inscrição retornando erro no campo e-mail quando há duplicidade;
@@ -541,6 +581,15 @@ decisão de escopo do MVP.
 - **PDF gerado sob demanda:** não há armazenamento de certificados; a
   elegibilidade é verificada no servidor em cada download. A RF10 usa
   `pdf-lib` em memória e uma consulta única por evento + inscrição.
+- **Consulta pública sem login:** a RF11 usa o código como identificador de
+  verificação, com igualdade exata, presença obrigatória e mensagem genérica
+  para qualquer falha. Não há download público, listagem ou busca parcial.
+- **Minimização de dados:** a consulta pública seleciona apenas nome do
+  participante, dados do evento, carga horária e código. E-mail, instituição,
+  IDs e informações administrativas permanecem fora da seleção.
+- **Normalização do código:** a entrada é aparada e convertida para maiúsculas
+  antes da validação, sem alterar o formato gerado pela RF06. A consulta usa o
+  índice único existente.
 - **Autenticação única da coordenação:** senha em variável de ambiente e
   cookie de sessão. Não haverá cadastro de usuários no MVP.
 - **Proxy + validação na página e nas ações:** o proxy protege `/admin` antes da
@@ -580,10 +629,9 @@ Plano principal: Vercel com Root Directory `app/` e Turso como banco.
 
 1. Crie o banco no Turso e gere um token de acesso.
 2. Configure no projeto da Vercel as variáveis `DATABASE_URL`,
-   `DATABASE_AUTH_TOKEN`, `ADMIN_PASSWORD` e `SESSION_SECRET`. Quando a
-   consulta pública por código (RF11) for implementada, configure também
-   `APP_URL` com a URL pública. Use valores reais somente no painel do provedor,
-   nunca no repositório.
+   `DATABASE_AUTH_TOKEN`, `ADMIN_PASSWORD` e `SESSION_SECRET`. A RF11 não exige
+   `APP_URL`; ela permanece reservada para links absolutos futuros. Use valores
+   reais somente no painel do provedor, nunca no repositório.
 3. Aplique as migrations no banco de produção com `npm run db:migrate` a partir
    de um ambiente confiável e com as credenciais corretas.
 4. Publique com Root Directory `app/` e valide `/api/health`, `/login` e
@@ -597,13 +645,14 @@ qualquer arquivo versionado. Use `.env.local` (ignorado) ou o painel da Vercel.
 
 ## Riscos e pendências conhecidas
 
-- `npm audit` registra vulnerabilidades moderadas em dependências de
-  desenvolvimento, transitivas do `drizzle-kit` (`esbuild`). Elas não afetam o
-  runtime e não foram corrigidas com `--force` para evitar quebra/downgrade.
+- `npm audit` registra cinco vulnerabilidades em dependências de
+  desenvolvimento: uma crítica em `cross-spawn` e quatro moderadas em `esbuild`,
+  transitivas do `drizzle-kit`. Elas não afetam o runtime
+  (`npm audit --omit=dev` não encontra vulnerabilidades) e não foram corrigidas
+  com `--force` para evitar quebra/downgrade.
 - O deploy deve ser validado manualmente nos provedores; o repositório não
   contém credenciais nem automação de publicação.
-- Pendentes de implementação: exclusão de eventos e consulta pública por
-  código (RF11).
+- Pendente de implementação: exclusão de eventos.
 - A listagem administrativa de participantes não possui paginação nem filtros;
   com muitos inscritos, isso pode exigir evolução de interface e consulta.
 - Inscrições históricas com `codigo_certificado = NULL` não são preenchidas
@@ -622,5 +671,16 @@ qualquer arquivo versionado. Use `.env.local` (ignorado) ou o painel da Vercel.
 - A migration 0001 altera a nulabilidade de `codigo_certificado`; ela deve ser
   aplicada no banco de produção antes de usar a inscrição pública em ambiente
   remoto.
+- A consulta pública não possui rate limiting próprio. Os códigos têm 128 bits
+  de entropia e não há listagem pública, mas proteções contra automação em larga
+  escala devem ser aplicadas no nível da plataforma se houver abuso.
+- O código consultado aparece na query string e pode ficar no histórico do
+  navegador e em logs de acesso. Ele é um identificador de verificação, não uma
+  credencial administrativa.
+- Quando o código é conhecido, a consulta pública revela o nome completo do
+  participante como informação necessária para confirmar a titularidade.
+  E-mail, instituição e IDs internos permanecem privados.
+- A RF11 não oferece download público do PDF; a emissão continua restrita à
+  coordenação pela RF10.
 - A autenticação ainda não possui rate limiting, contas individuais, auditoria
   ou proteção CSRF explícita.

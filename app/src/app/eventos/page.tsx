@@ -47,12 +47,20 @@ export default async function EventosPublicosPage() {
             </span>
           </Link>
 
-          <Link
-            href="/"
-            className="text-sm text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline"
-          >
-            Início
-          </Link>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link
+              href="/certificados"
+              className="text-sm text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline"
+            >
+              Consultar certificado
+            </Link>
+            <Link
+              href="/"
+              className="text-sm text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline"
+            >
+              Início
+            </Link>
+          </div>
         </div>
       </header>
 

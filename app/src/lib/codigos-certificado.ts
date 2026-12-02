@@ -9,3 +9,7 @@ export function gerarCodigoCertificado(): string {
 
   return `${PREFIXO_CODIGO_CERTIFICADO}${bytes.toString("hex").toUpperCase()}`;
 }
+
+export function normalizarCodigoCertificado(codigo: string): string {
+  return codigo.trim().toUpperCase();
+}

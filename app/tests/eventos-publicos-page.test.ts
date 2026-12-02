@@ -107,6 +107,8 @@ describe("página pública de eventos", () => {
 
     expect(html).toContain('href="/eventos/1"');
     expect(html).toContain("Ver detalhes e inscrever-se");
+    expect(html).toContain('href="/certificados"');
+    expect(html).toContain("Consultar certificado");
   });
 
   it("exibe mensagem informativa quando não há eventos publicados", async () => {
