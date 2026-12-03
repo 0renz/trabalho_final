@@ -1,33 +1,5 @@
 # Registro Individual — Lorenzo Costa Schauenberg
 
-> **Regra de ouro:** Sempre faça o commit da seção **ANTES da etapa** antes de começar a implementar ou rodar o agente. A data do commit comprova que a previsão veio antes do resultado.
-
----
-
-## Modelo para Novas Etapas (copie e cole abaixo)
-
-```markdown
-## Etapa [N] — [Nome da etapa]
-**Data:** AAAA-MM-DD
-**Harness / Modelo / Versão:** [ex.: OpenCode vX.Y / Modelo Z]
-
-### ANTES da etapa (commitar antes de rodar!)
-- **Previsão de tempo:** [ex.: 2h]
-- **O que vou delegar ao agente:** [...]
-- **O que NÃO vou delegar:** [...]
-- **Onde acho que vai dar problema:** [...]
-
-### DEPOIS da etapa
-- **Tempo real gasto:** [...]
-- **Gasto com modelo:** [...]
-- **O que o agente fez e eu aceitei direto:** [...]
-- **O que eu tive de refazer ou corrigir:** [...]
-- **Onde travei / o que precisei aprender:** [...]
-- **O que surpreendeu:** [...]
-- **O que só entendi depois (preencher na Semana 3, se aplicável):** [...]
-```
-
-
 ## Semana 1 — Setup inicial
 
 ## Etapa [1] — [Estruturação do repositório e definição de arquitetura]
@@ -700,3 +672,107 @@ A validação foi exclusivamente local. Portanto, ainda não foram verificadas a
 A auditoria das dependências de desenvolvimento também não foi repetida nesta etapa, permanecendo os riscos anteriormente documentados.
 
 Com os resultados obtidos, as RF
+
+### Fase 2 — Backup e aplicação da migração no Turso
+
+Antes de aplicar a migração pendente no banco de dados de produção, foi realizado um backup lógico do banco remoto, acompanhado de um manifesto com informações sobre sua estrutura e integridade. O backup foi restaurado em uma instância SQLite temporária e submetido a 25 verificações, todas aprovadas. Foram conferidos o esquema, as tabelas, os índices, as restrições, os registros e a integridade referencial.
+
+A comparação confirmou que havia apenas uma migração pendente (`0001_omniscient_mysterio.sql`). Após a validação do backup, a migração foi aplicada com sucesso por meio de `npm run db:migrate`.
+
+Na verificação posterior, a coluna `codigo_certificado` passou a aceitar valores nulos, conforme esperado pela implementação atual. Também foram conferidos os índices únicos, as chaves estrangeiras e as restrições da tabela de inscrições. O banco apresentou resultado positivo em `integrity_check`, sem violações em `foreign_key_check`.
+
+O registro de evento preexistente foi preservado, sem alterações. Nenhuma inscrição foi criada, modificada ou removida durante essa etapa. Não foram realizadas alterações no código da aplicação, no repositório ou no deploy.
+
+### Fase 4 — Testes funcionais em produção
+
+Com a migração aplicada, foram realizados testes de fumaça no ambiente de produção, utilizando registros sintéticos e uma rotina de limpeza controlada.
+
+Foram aprovados os 25 testes executados. A validação contemplou as rotas públicas e de saúde da aplicação, autenticação e logout administrativo, bloqueio de acesso às rotas protegidas, criação e publicação de eventos, inscrição de participantes, prevenção de inscrições duplicadas, listagem administrativa, registro de presença, geração de certificados em PDF e consulta pública de autenticidade.
+
+Também foi verificado o comportamento relacionado à presença: um certificado podia ser consultado publicamente e gerado em PDF quando o participante estava marcado como presente. Após a remoção da presença, tanto a consulta pública quanto a geração do PDF passaram a bloquear o certificado, e o comportamento foi validado novamente após o registro da presença.
+
+Ao final, os registros sintéticos utilizados nos testes foram removidos. O banco permaneceu com um evento e nenhuma inscrição, preservando o evento preexistente. A integridade do banco continuou válida, sem violações de chaves estrangeiras ou resíduos dos dados de teste.
+
+Durante os testes, foram criados e removidos registros adicionais para calibração. Por isso, os contadores internos `sqlite_sequence` avançaram para 7 eventos e 3 inscrições, embora esses registros não estejam mais presentes nas tabelas. Esse comportamento é esperado em tabelas com `AUTOINCREMENT` e não representa inconsistência dos dados.
+
+As evidências dos testes foram armazenadas em:
+
+- `SMOKE_PROD_20261203_173021-results.json`
+- `SMOKE_PROD_20261203_173021-certificado.pdf`
+
+O repositório permaneceu limpo, no commit `be57c06`. Não foram realizados novos commits, pushes, deploys ou alterações de configuração durante a validação.
+
+### Resultado
+
+Ao final dessas etapas, o MVP apresentou funcionamento satisfatório nos testes funcionais executados diretamente em produção. A migração do banco foi aplicada e validada, e os principais fluxos da aplicação foram exercitados com sucesso.
+
+Uma limitação permaneceu relacionada à observabilidade da infraestrutura: a ferramenta utilizada para a validação não possuía autenticação para consultar diretamente o painel da Vercel. Portanto, não foi possível realizar uma verificação independente do projeto, do domínio associado e das variáveis de ambiente pelo painel. Essas configurações haviam sido confirmadas anteriormente na interface pelo usuário, mas a limitação de acesso deve ser considerada ao documentar o processo de validação.
+
+Não foram identificadas pendências funcionais que exigissem novas alterações no código ou no banco de dados ao término desta etapa.
+
+# Registro final — Desenvolvimento e validação do MVP
+
+## 1. Conclusão do desenvolvimento
+
+O desenvolvimento do MVP da plataforma de organização da Semana Acadêmica foi concluído, contemplando os requisitos funcionais RF01 a RF11.
+
+A aplicação permite o gerenciamento de eventos, publicação e consulta pública, inscrição de participantes, prevenção de duplicidades, controle de presença, geração de certificados em PDF e consulta pública de autenticidade. Também foi implementado um mecanismo de autenticação para proteger as funcionalidades administrativas.
+
+A solução foi construída utilizando Next.js, TypeScript, Tailwind CSS, Drizzle ORM, SQLite/libSQL e Turso, com implantação na Vercel. A infraestrutura foi mantida relativamente simples, priorizando uma aplicação integrada em vez de introduzir serviços e componentes adicionais que não eram necessários para o escopo do MVP.
+
+Ao longo do desenvolvimento, foram realizadas implementações incrementais, acompanhadas de testes automatizados, verificações de tipos, análise estática e testes de build. Na validação final, a suíte apresentou **193 testes aprovados em 22 arquivos**, além de resultados positivos para typecheck, lint e build.
+
+## 2. Principais dificuldades e problemas encontrados
+
+### Integração entre GitHub e Vercel
+
+Uma das dificuldades esteve relacionada à organização do fluxo de integração e implantação. O repositório utilizado para desenvolvimento possuía uma branch principal de trabalho (`lorenzo`), enquanto a Vercel estava conectada a uma cópia do repositório, utilizando a branch `main` como branch de produção.
+
+Foi necessário estabelecer e validar um fluxo de sincronização entre os repositórios por meio de GitHub Actions. Também ocorreram dificuldades na identificação da configuração efetivamente utilizada pela Vercel, especialmente porque não havia autenticação disponível para consultar o painel e a API da plataforma durante algumas verificações.
+
+Ao final, o fluxo de sincronização foi validado, e a implantação de produção foi associada ao commit `be57c06`.
+
+### Autenticação e gerenciamento de sessão
+
+A implementação da autenticação administrativa exigiu atenção à configuração de cookies, proteção das rotas e gerenciamento de variáveis de ambiente.
+
+Foi identificada uma limitação na estratégia de sessão stateless utilizada pelo MVP: após o logout, uma cópia anterior do cookie de sessão ainda pode ser aceita até que expire, respeitando o prazo máximo de oito horas. Isso ocorre porque a sessão não possui um mecanismo de revogação persistido no banco de dados.
+
+A limitação foi mantida dentro do escopo da solução, mas representa um ponto de melhoria caso o sistema evolua para um ambiente com requisitos de segurança mais rigorosos.
+
+### Migração e consistência do banco de dados
+
+A migração do banco de produção exigiu uma etapa adicional de verificação, pois a estrutura remota ainda apresentava diferenças em relação ao modelo esperado pela implementação atual.
+
+Antes da aplicação da migração, foi necessário gerar um backup lógico, restaurá-lo em uma instância temporária e conferir sua integridade. Somente após a validação do backup a migração pendente foi aplicada.
+
+A operação foi concluída sem perda dos dados preexistentes. A estrutura posterior foi verificada, incluindo índices, restrições, chaves estrangeiras e integridade referencial.
+
+Essa etapa demonstrou que a migração de um banco já utilizado exige cuidados adicionais em relação ao desenvolvimento local, especialmente quando existem registros que precisam ser preservados.
+
+### Testes integrados em produção
+
+A validação em produção exigiu a preparação de registros sintéticos e uma rotina de limpeza para evitar que os testes interferissem nos dados existentes.
+
+Foram exercitados os principais fluxos da aplicação, incluindo autenticação, gerenciamento de eventos, inscrições, controle de presença e certificados. Também foi necessário verificar o comportamento das funcionalidades dependentes da presença do participante, garantindo que um certificado deixasse de ser considerado válido quando a presença fosse removida.
+
+Os testes foram concluídos com 25 de 25 verificações aprovadas. Os registros sintéticos foram removidos ao final, e o evento preexistente foi preservado.
+
+Durante os testes, os contadores internos de identificadores autoincrementais avançaram mesmo após a remoção dos registros temporários. Essa situação foi analisada e considerada esperada, não representando inconsistência no banco.
+
+## 3. Resultados alcançados
+
+Ao final do desenvolvimento e das validações, foram obtidos os seguintes resultados:
+
+- Implementação dos 11 requisitos funcionais previstos para o MVP.
+- Suíte automatizada com 193 testes aprovados em 22 arquivos.
+- Verificações de typecheck, lint e build concluídas com sucesso.
+- Migração do banco de produção aplicada e validada.
+- Backup lógico restaurado e submetido a 25 verificações, todas aprovadas.
+- 25 testes funcionais de produção aprovados.
+- Validação do fluxo completo de inscrição, presença e certificação.
+- Verificação da integridade do banco, sem violações de chaves estrangeiras.
+- Sincronização do repositório de desenvolvimento com o repositório conectado à Vercel.
+- Preservação dos registros preexistentes durante os testes de produção.
+
+A versão validada está associ
