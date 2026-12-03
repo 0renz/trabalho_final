@@ -626,3 +626,77 @@ Como limitações, a fonte padrão Helvetica utiliza codificação WinAnsi, faze
 A validação foi realizada localmente, sem escrita no Turso, deploy, commit ou push. O arquivo de diário permaneceu intocado durante a implementação.
 
 **Resultado:** RF10 concluída. A próxima funcionalidade prevista é a RF11, referente à consulta pública de certificados por código.
+
+# Validação integrada do MVP — Pós-RF11
+
+## Objetivo
+
+Após concluir a implementação das RF01–RF11, foi realizada uma validação integrada para verificar o funcionamento conjunto dos requisitos e identificar possíveis regressões antes de iniciar a publicação do sistema.
+
+A validação foi executada localmente, utilizando um banco SQLite temporário, sem realizar operações no Turso ou modificar o ambiente de produção.
+
+## Procedimentos realizados
+
+Foi executado um fluxo completo de utilização do sistema:
+
+1. Autenticação administrativa.
+2. Criação e publicação de um evento.
+3. Consulta do evento na página pública.
+4. Inscrição de um participante.
+5. Verificação da geração e persistência do código de certificado.
+6. Tentativa de inscrição duplicada, utilizando variação entre letras maiúsculas e minúsculas no e-mail.
+7. Consulta administrativa dos participantes.
+8. Marcação de presença.
+9. Geração e verificação do PDF do certificado.
+10. Consulta pública da autenticidade do certificado.
+11. Remoção e posterior restauração da presença, verificando os efeitos sobre a consulta pública e a geração do PDF.
+
+Também foram executados cenários adicionais envolvendo eventos não publicados, inscrições em eventos diferentes, isolamento dos participantes, proteção das rotas administrativas, validação de dados, preservação das inscrições durante a edição de eventos e integridade do banco de dados.
+
+## Resultados
+
+A validação integrada apresentou **190 checks aprovados, sem reprovações**.
+
+A suíte automatizada também foi executada com sucesso, totalizando 193 testes em 22 arquivos.
+
+As verificações técnicas apresentaram os seguintes resultados:
+
+- `npm test`: 193 testes aprovados.
+- `npm run typecheck`: aprovado.
+- `npm run lint`: aprovado.
+- `npm run build`: aprovado.
+- `PRAGMA integrity_check`: resultado `ok`.
+- `PRAGMA foreign_key_check`: nenhuma violação encontrada.
+
+O PDF gerado foi validado quanto à estrutura, dimensões, cabeçalhos e conteúdo esperado.
+
+Os testes demonstraram que a remoção da presença invalida a consulta pública do certificado e impede a geração do PDF, enquanto a remarcação da presença restaura ambas as funcionalidades.
+
+## Problemas e intervenções
+
+Não foram identificados defeitos funcionais no produto.
+
+Durante a execução, foram necessários ajustes no script temporário de validação (`validar_mvp.py`), relacionados ao envio de cookies em HTTP local, comparações de resultados e identificação de rotas. Esses ajustes foram realizados exclusivamente no harness de testes, sem modificar o código-fonte da aplicação.
+
+Também foram registrados avisos `Missing origin header` durante algumas requisições locais, sem impacto funcional.
+
+## Preservação do ambiente
+
+A validação respeitou as restrições estabelecidas:
+
+- Nenhuma operação foi realizada no Turso.
+- Nenhuma migration ou alteração de schema foi executada.
+- Nenhum arquivo do código-fonte foi modificado.
+- O arquivo `registros/registro_lorenzo.md` permaneceu inalterado durante a execução da validação.
+- O `.env.local` permaneceu inalterado.
+- Nenhum commit, push ou deploy foi realizado.
+- O estado do Git permaneceu limpo, com HEAD em `8d5c9c4` (RF11).
+- O servidor de testes foi encerrado e a porta 3110 foi liberada.
+
+## Limitações e conclusão
+
+A validação foi exclusivamente local. Portanto, ainda não foram verificadas as condições reais de execução em HTTPS, Vercel ou Turso.
+
+A auditoria das dependências de desenvolvimento também não foi repetida nesta etapa, permanecendo os riscos anteriormente documentados.
+
+Com os resultados obtidos, as RF
