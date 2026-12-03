@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { exigirSessaoAdminOuRedirecionar } from "@/lib/admin";
 import { criarEvento } from "../actions";
 import { FormularioEvento } from "../formulario-evento";
@@ -15,7 +16,14 @@ export default async function NovoEventoPage() {
 
   return (
     <main className="mx-auto max-w-2xl px-6 py-10">
-      <div>
+      <Link
+        href="/admin"
+        className="w-fit text-sm text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline"
+      >
+        ← Voltar para eventos
+      </Link>
+
+      <div className="mt-6">
         <p className="text-sm font-medium text-slate-500">
           Área administrativa
         </p>

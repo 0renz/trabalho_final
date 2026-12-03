@@ -140,15 +140,31 @@ export default async function ParticipantesDoEventoPage({
           </p>
         </div>
 
-        <span
-          className={
-            evento.publicado
-              ? "rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200"
-              : "rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-200"
-          }
-        >
-          {evento.publicado ? "Publicado" : "Não publicado"}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={
+              evento.publicado
+                ? "rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200"
+                : "rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-200"
+            }
+          >
+            {evento.publicado ? "Publicado" : "Não publicado"}
+          </span>
+          <Link
+            href={`/admin/eventos/${evento.id}/editar`}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200"
+          >
+            Editar evento
+          </Link>
+          {evento.publicado ? (
+            <Link
+              href={`/eventos/${evento.id}`}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200"
+            >
+              Ver página pública
+            </Link>
+          ) : null}
+        </div>
       </div>
 
       {mensagemErro ? (
@@ -169,6 +185,15 @@ export default async function ParticipantesDoEventoPage({
         </p>
       ) : null}
 
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <p className="text-sm leading-relaxed text-slate-600">
+          As inscrições são realizadas pela página pública do evento. Marque a
+          presença de um participante para liberar o download do PDF do
+          certificado. A consulta pública usa o código único gerado para o
+          certificado.
+        </p>
+      </section>
+
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-semibold tracking-tight text-slate-900">
@@ -187,6 +212,29 @@ export default async function ParticipantesDoEventoPage({
             <p className="mt-1 text-sm text-slate-500">
               Os participantes aparecerão aqui após a inscrição pública.
             </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <Link
+                href={`/admin/eventos/${evento.id}/editar`}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200"
+              >
+                Editar evento
+              </Link>
+              {evento.publicado ? (
+                <Link
+                  href={`/eventos/${evento.id}`}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200"
+                >
+                  Abrir página de inscrição
+                </Link>
+              ) : (
+                <Link
+                  href="/admin"
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200"
+                >
+                  Ir para publicação
+                </Link>
+              )}
+            </div>
           </div>
         ) : (
           <div className="mt-6 overflow-x-auto">

@@ -112,7 +112,8 @@ describe("página pública individual de evento", () => {
     expect(html).toContain('data-testid="formulario-inscricao"');
     expect(html).toContain('href="/eventos"');
     expect(html).not.toContain('href="/admin');
-    expect(html).not.toContain('href="/login');
+    expect(html).toContain('href="/login"');
+    expect(html).toContain("Coordenação");
   });
 
   it("consulta o evento pelo identificador da rota", async () => {

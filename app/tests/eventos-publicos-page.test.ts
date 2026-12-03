@@ -90,14 +90,15 @@ describe("página pública de eventos", () => {
     expect(html).toContain(EVENTO_PUBLICADO.responsavelNome);
   });
 
-  it("não exibe eventos não publicados nem links administrativos", async () => {
+  it("não exibe eventos não publicados e oferece acesso à coordenação", async () => {
     estado.eventos = [EVENTO_PUBLICADO];
 
     const html = await renderizarPagina();
 
     expect(html).not.toContain(EVENTO_NAO_PUBLICADO.nome);
     expect(html).not.toContain('href="/admin');
-    expect(html).not.toContain('href="/login');
+    expect(html).toContain('href="/login"');
+    expect(html).toContain("Coordenação");
   });
 
   it("oferece acesso à página individual de inscrição", async () => {
@@ -108,7 +109,7 @@ describe("página pública de eventos", () => {
     expect(html).toContain('href="/eventos/1"');
     expect(html).toContain("Ver detalhes e inscrever-se");
     expect(html).toContain('href="/certificados"');
-    expect(html).toContain("Consultar certificado");
+    expect(html).toContain("Certificados");
   });
 
   it("exibe mensagem informativa quando não há eventos publicados", async () => {

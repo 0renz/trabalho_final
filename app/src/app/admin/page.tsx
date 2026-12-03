@@ -91,7 +91,7 @@ export default async function AdminPage({ searchParams }: Props) {
   const mensagemErro = obterMensagemErro(parametros.erro);
 
   return (
-    <main className="mx-auto flex max-w-4xl flex-col gap-6 px-6 py-10">
+    <main className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-10">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight text-slate-900">
@@ -129,13 +129,52 @@ export default async function AdminPage({ searchParams }: Props) {
         </p>
       ) : null}
 
+      <section
+        aria-labelledby="orientacoes-painel"
+        className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+      >
+        <h2
+          id="orientacoes-painel"
+          className="text-sm font-semibold text-slate-900"
+        >
+          Como gerenciar a Semana Acadêmica
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-slate-600">
+          Cadastre ou edite os eventos e use <strong>Publicar</strong> para
+          exibi-los no site. Em <strong>Participantes</strong>, acompanhe as
+          inscrições, registre presença e libere o certificado em PDF.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Link
+            href="/admin/eventos/novo"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200"
+          >
+            Criar evento
+          </Link>
+          <Link
+            href="/eventos"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200"
+          >
+            Ver site público
+          </Link>
+        </div>
+      </section>
+
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         {eventos.length === 0 ? (
           <div>
-            <p className="text-slate-700">Nenhum evento cadastrado ainda.</p>
-            <p className="mt-1 text-sm text-slate-500">
-              Use o botão “Novo evento” para criar o primeiro.
+            <p className="font-medium text-slate-700">
+              Você ainda não cadastrou eventos.
             </p>
+            <p className="mt-1 text-sm text-slate-500">
+              Crie o primeiro evento para começar a organizar a programação.
+            </p>
+            <Link
+              href="/admin/eventos/novo"
+              className="mt-4 inline-block rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2"
+            >
+              Criar primeiro evento
+            </Link>
           </div>
         ) : (
           <ul className="divide-y divide-slate-200">
@@ -183,6 +222,15 @@ export default async function AdminPage({ searchParams }: Props) {
                   >
                     Editar
                   </Link>
+
+                  {evento.publicado ? (
+                    <Link
+                      href={`/eventos/${evento.id}`}
+                      className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200"
+                    >
+                      Ver página
+                    </Link>
+                  ) : null}
 
                   <form
                     action={

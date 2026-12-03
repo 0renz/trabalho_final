@@ -18,14 +18,17 @@ vi.mock("next/link", async () => {
 });
 
 describe("página inicial", () => {
-  it("oferece acesso aos eventos e à consulta de certificados", () => {
+  it("apresenta a plataforma e oferece acesso às áreas pública e administrativa", () => {
     const html = renderToStaticMarkup(createElement(Home));
 
     expect(html).toContain('href="/eventos"');
     expect(html).toContain("Ver eventos publicados");
     expect(html).toContain('href="/certificados"');
     expect(html).toContain("Consultar certificado");
+    expect(html).toContain('href="/login"');
+    expect(html).toContain("Coordenação");
+    expect(html).toContain("Entrar na área administrativa");
+    expect(html).not.toContain("MVP em construção");
     expect(html).not.toContain('href="/admin');
-    expect(html).not.toContain('href="/login');
   });
 });

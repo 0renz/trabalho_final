@@ -4,6 +4,9 @@ import { exigirSessaoAdminOuRedirecionar } from "@/lib/admin";
 
 export const dynamic = "force-dynamic";
 
+const CLASSE_LINK_NAV =
+  "rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-300";
+
 export default async function AdminLayout({
   children,
 }: {
@@ -14,39 +17,39 @@ export default async function AdminLayout({
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4 px-6 py-4">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-6 py-4">
           <Link href="/admin" className="block">
-            <span className="block text-xs font-medium uppercase tracking-wide text-slate-500">
+            <span className="block text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
               Semana Acadêmica
             </span>
-            <span className="text-lg font-semibold tracking-tight text-slate-900">
-              Coordenação
+            <span className="block text-lg font-semibold tracking-tight text-slate-900">
+              Painel da coordenação
             </span>
           </Link>
 
-          <nav className="flex flex-wrap items-center gap-4 text-sm">
-            <Link
-              href="/admin"
-              className="text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline"
-            >
+          <nav
+            aria-label="Navegação administrativa"
+            className="flex flex-wrap items-center gap-1"
+          >
+            <Link href="/admin" className={CLASSE_LINK_NAV}>
               Eventos
             </Link>
-            <Link
-              href="/eventos"
-              className="text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline"
-            >
-              Ver página pública
+            <Link href="/eventos" className={CLASSE_LINK_NAV}>
+              Site público
+            </Link>
+            <Link href="/certificados" className={CLASSE_LINK_NAV}>
+              Consulta pública
             </Link>
             <Link
               href="/admin/eventos/novo"
-              className="rounded-lg bg-slate-900 px-3 py-2 font-semibold text-white transition hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2"
+              className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2"
             >
               Novo evento
             </Link>
             <form method="post" action="/api/auth/logout">
               <button
                 type="submit"
-                className="text-slate-500 underline-offset-4 hover:text-slate-700 hover:underline"
+                className="rounded-lg px-3 py-2 text-sm font-medium text-slate-500 transition hover:bg-slate-50 hover:text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-300"
               >
                 Sair
               </button>

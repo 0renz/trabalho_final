@@ -163,7 +163,8 @@ describe("página pública de consulta de certificado", () => {
     const html = await renderizarPagina(CODIGO);
 
     expect(html).toContain("Certificado válido");
-    expect(html).not.toContain('href="/login');
+    expect(html).toContain('href="/login"');
+    expect(html).toContain("Coordenação");
     expect(html).toContain('href="/eventos"');
     expect(html).toContain('href="/"');
   });

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SiteHeader } from "@/components/site-header";
 import { db } from "@/db/client";
 import { buscarCertificadoPublicoPorCodigo } from "@/lib/certificados";
 import {
@@ -72,25 +73,7 @@ export default async function ConsultarCertificadoPage({
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-          <Link href="/eventos" className="block">
-            <span className="block text-xs font-medium uppercase tracking-wide text-slate-500">
-              Semana Acadêmica
-            </span>
-            <span className="text-lg font-semibold tracking-tight text-slate-900">
-              Eventos publicados
-            </span>
-          </Link>
-
-          <Link
-            href="/"
-            className="text-sm text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline"
-          >
-            Início
-          </Link>
-        </div>
-      </header>
+      <SiteHeader atual="certificados" />
 
       <main className="mx-auto flex max-w-4xl flex-col gap-6 px-6 py-10">
         <div>

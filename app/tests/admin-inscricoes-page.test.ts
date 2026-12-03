@@ -257,6 +257,10 @@ describe("página administrativa de participantes", () => {
 
     expect(html).toContain("Este evento ainda não possui inscrições.");
     expect(html).toContain("Nenhum participante inscrito");
+    expect(html).toContain("Editar evento");
+    expect(html).toContain("Abrir página de inscrição");
+    expect(html).toContain('href="/admin/eventos/1/editar"');
+    expect(html).toContain('href="/eventos/1"');
     expect(html).not.toContain("<table");
   });
 

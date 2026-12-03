@@ -89,6 +89,19 @@ describe("página da área administrativa", () => {
     expect(estado.redirecionar).not.toHaveBeenCalled();
   });
 
+  it("orienta o uso do painel e oferece criação quando não há eventos", async () => {
+    const armazem = new ArmazemCookiesFake();
+    usarArmazem(armazem);
+    await iniciarSessaoAdmin(armazem);
+
+    const html = renderToStaticMarkup(await renderizarAdminPage());
+
+    expect(html).toContain("Como gerenciar a Semana Acadêmica");
+    expect(html).toContain("Você ainda não cadastrou eventos.");
+    expect(html).toContain("Criar primeiro evento");
+    expect(html).toContain('href="/admin/eventos/novo"');
+  });
+
   it("exibe link para os participantes de cada evento", async () => {
     const armazem = new ArmazemCookiesFake();
     usarArmazem(armazem);
